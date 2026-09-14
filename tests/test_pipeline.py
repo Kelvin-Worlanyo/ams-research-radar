@@ -126,6 +126,7 @@ class FakeResponse:
     def __init__(self, text, stop_reason="end_turn"):
         self.content = [FakeBlock(text)]
         self.stop_reason = stop_reason
+        self.usage = None
 
 
 class FakeClient:
@@ -171,3 +172,13 @@ def test_render_groups_by_category_and_subtopic():
     assert "## AI/ML for AMS (1)" in md and "### PLL &amp; clocking" not in md and "### PLL & clocking" in md
     assert "### Circuit sizing" not in md          # small sections get no subheadings
     assert "reddit: 429" in html
+
+
+def test_usage_summary_estimates_cost():
+    from types import SimpleNamespace
+    from agent import usage
+    usage._totals.clear()
+    usage.record("claude-sonnet-5", SimpleNamespace(input_tokens=1_000_000, output_tokens=100_000, cache_read_input_tokens=0,
+                                                   cache_creation_input_tokens=0, server_tool_use=SimpleNamespace(web_search_requests=10)))
+    line, cost = usage.summary()
+    assert abs(cost - (2.0 + 1.0 + 0.10)) < 1e-6 and "10 searches" in line

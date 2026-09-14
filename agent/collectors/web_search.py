@@ -8,6 +8,7 @@ from pathlib import Path
 
 import anthropic
 
+from .. import usage
 from ..models import Item
 from ..util import clean_text, parse_date
 from . import Context
@@ -89,6 +90,7 @@ def _run_search(client, model: str, prompt: str, tools: list[dict]):
             tools=tools,
             messages=messages,
         )
+        usage.record(model, response.usage)
         content.extend(response.content)
         if response.stop_reason != "pause_turn":
             break

@@ -8,6 +8,7 @@ from typing import Literal
 import anthropic
 from pydantic import BaseModel, ValidationError
 
+from . import usage
 from .models import CATEGORIES, SUBTOPICS, Item
 
 log = logging.getLogger(__name__)
@@ -108,12 +109,17 @@ def _json_call(client: anthropic.Anthropic, *, model: str, system: str, content:
         messages=[{"role": "user", "content": content}],
         output_config=output_config,
     )
+    usage.record(model, response.usage)
     if response.stop_reason == "refusal":
         raise RuntimeError("model refused the batch")
     if response.stop_reason == "max_tokens":
         raise RuntimeError("output truncated (max_tokens)")
     text = next(b.text for b in response.content if b.type == "text")
     return result_model.model_validate(json.loads(text))
+
+
+def _is_billing_error(exc: Exception) -> bool:
+    return isinstance(exc, anthropic.BadRequestError) and "credit balance" in str(exc).lower()
 
 
 def _batches(items: list[Item], size: int):
@@ -140,8 +146,14 @@ def triage(client: anthropic.Anthropic, items: list[Item], *, model: str, batch_
                     item.score = max(1, min(5, v.score))
                     item.reason = v.reason
                 break
+            except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
+                warn(f"Triage stopped: {exc}")
+                return
             except (anthropic.APIStatusError, anthropic.APIConnectionError, RuntimeError,
                     ValidationError, json.JSONDecodeError, StopIteration) as exc:
+                if _is_billing_error(exc):
+                    warn(f"Triage stopped: {exc}")
+                    return
                 if attempt == 1:
                     warn(f"Triage batch {batch[0][0]}-{batch[-1][0]} failed: {exc}")
 

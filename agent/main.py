@@ -17,7 +17,7 @@ from pathlib import Path
 
 import yaml
 
-from . import dedup, emailer, llm, render
+from . import dedup, emailer, llm, render, usage
 from .collectors import Context, arxiv, github, hackernews, ieee_toc, openalex, reddit, rss, utcnow, web_search
 from .util import compile_keywords, http_client, matches_keywords
 
@@ -131,6 +131,11 @@ def main(argv: list[str] | None = None) -> int:
         unclassified = [i for i in pool if i.relevant is None]
         log.info("triage: selected=%d low=%d rejected=%d unclassified=%d", len(selected), len(low),
                  len(classified) - len(selected) - len(low), len(unclassified))
+        if not classified:
+            for w in ctx.warnings[-3:]:
+                log.error(w)
+            log.error("Claude triage failed for every item - not sending a digest (check API key / credit balance)")
+            return 1
         llm.summarize(client, selected, model=models.get("summary", "claude-sonnet-5"),
                       batch_size=rel.get("summary_batch_size", 15), warn=ctx.warn)
         delivered = classified          # unclassified items are retried next run
@@ -151,6 +156,8 @@ def main(argv: list[str] | None = None) -> int:
     (out_dir / "digest.html").write_text(html)
     (out_dir / "digest.md").write_text(md)
     log.info("wrote %s", out_dir / "digest.html")
+    usage_line, usage_cost = usage.summary()
+    log.info("Claude usage: %s | estimated total $%.2f", usage_line, usage_cost)
 
     if args.dry_run:
         log.info("dry run: no email sent, state unchanged")
