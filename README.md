@@ -13,7 +13,7 @@ collect → dedup (state/seen.json) → keyword prefilter → Claude Haiku triag
 | `arxiv` | Daily new submissions in cs.AR, eess.SP, eess.SY, cs.ET, cs.LG, cs.NE, physics.app-ph, plus keyword search |
 | `ieee_toc` | IEEE JSSC, OJ-SSCS, TCAS-I, OJCAS, JETCAS, TVLSI, TCAD, TMTT (new issues) |
 | `openalex` | Journals and conferences from all publishers, searched by title and abstract |
-| `rss` | SemiEngineering, EE Times, IEEE Spectrum, EDN/Planet Analog, EE World, eeNews, Electronics Weekly, All About Circuits, Microwave Journal, Tech Design Forums, IEEE SSCS, Siemens EDA |
+| `rss` | SemiEngineering, EE Times, IEEE Spectrum, EDN/Planet Analog, EE World, eeNews, Electronics Weekly, Microwave Journal, Tech Design Forums, IEEE SSCS, Siemens EDA |
 | `github` | Newly created repos (ngspice, xschem, analog layout, sizing, ...) |
 | `hackernews`, `reddit` | Community discussion (Reddit is best-effort because it rate-limits cloud IPs) |
 | `web_search` | Claude web search as a catch-all, including sites that block feed readers (ADI, TI, Cadence, Synopsys) |

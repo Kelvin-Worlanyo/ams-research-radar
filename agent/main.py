@@ -70,6 +70,9 @@ def main(argv: list[str] | None = None) -> int:
     client = None
     if use_llm:
         if not os.environ.get("ANTHROPIC_API_KEY") and not os.environ.get("ANTHROPIC_AUTH_TOKEN"):
+            if os.environ.get("GITHUB_ACTIONS"):
+                log.error("ANTHROPIC_API_KEY secret is missing or empty - refusing to send an unfiltered digest")
+                return 1
             log.warning("No ANTHROPIC_API_KEY set - running without Claude (keyword filter only)")
             use_llm = False
         else:

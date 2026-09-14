@@ -123,7 +123,6 @@ rss:
   EE World Online: {url: "https://www.eeworldonline.com/feed/", prefilter: true}
   eeNews Europe: {url: "https://www.eenewseurope.com/en/feed/", prefilter: true}
   Electronics Weekly: {url: "https://www.electronicsweekly.com/feed/", prefilter: true}
-  All About Circuits: {url: "https://www.allaboutcircuits.com/rss/", prefilter: true}
   Microwave Journal: {url: "https://www.microwavejournal.com/rss/articles", prefilter: true}
   Tech Design Forums: {url: "https://www.techdesignforums.com/feed/", prefilter: true}
   IEEE SSCS: {url: "https://sscs.ieee.org/feed/", prefilter: false}
