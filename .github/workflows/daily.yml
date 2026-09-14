@@ -1,0 +1,72 @@
+name: Daily AMS Research Radar
+
+on:
+  schedule:
+    - cron: "0 11 * * *"   # 11:00 UTC = 6am US Central (CDT) / 5am (CST)
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "Lookback window override (e.g. 48h, 7d). Blank = config default."
+        required: false
+        default: ""
+      dry_run:
+        description: "Dry run (no email, no state commit)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: radar
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run tests
+        run: pytest -q
+
+      - name: Run radar
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_APP_PASSWORD: ${{ secrets.SMTP_APP_PASSWORD }}
+          EMAIL_RECIPIENTS: ${{ secrets.EMAIL_RECIPIENTS }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_SINCE: ${{ inputs.since }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          ARGS=""
+          if [ -n "$INPUT_SINCE" ]; then ARGS="$ARGS --since $INPUT_SINCE"; fi
+          if [ "$INPUT_DRY_RUN" = "true" ]; then ARGS="$ARGS --dry-run"; fi
+          python -m agent.main $ARGS
+
+      - name: Upload digest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ github.run_id }}
+          path: output/
+          if-no-files-found: ignore
+
+      - name: Commit state and archive
+        if: ${{ inputs.dry_run != true }}
+        run: |
+          git config user.name "ams-radar-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state/ archive/
+          git diff --cached --quiet || git commit -m "Radar run $(date -u +%Y-%m-%d)"
+          git push

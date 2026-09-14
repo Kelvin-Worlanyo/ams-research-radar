@@ -1,0 +1,28 @@
+# AMS Research Radar — {{ date_label }}
+
+{{ total }} new item{{ "" if total == 1 else "s" }} · scanned {{ scanned }} candidates
+
+{% for group in groups %}
+## {{ group.name }} ({{ group.count }})
+{% for sub in group.subgroups %}
+{% if sub.name %}### {{ sub.name }}
+{% endif %}
+{% for it in sub["items"] %}
+- **[{{ it.title }}]({{ it.url }})** — {{ it.source }}{% if it.published %}, {{ it.published.strftime("%Y-%m-%d") }}{% endif %}{% if it.score %} · score {{ it.score }}/5{% endif %}
+{% if it.tldr %}  {{ it.tldr }}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% endfor %}
+{% if low %}
+## Lower relevance (not emailed)
+{% for it in low %}
+- [{{ it.title }}]({{ it.url }}) — {{ it.source }} · score {{ it.score }}/5 · {{ it.reason }}
+{% endfor %}
+{% endif %}
+{% if warnings %}
+## Source issues
+{% for w in warnings %}
+- {{ w }}
+{% endfor %}
+{% endif %}

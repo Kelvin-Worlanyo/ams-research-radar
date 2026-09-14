@@ -1,0 +1,170 @@
+"""AMS Research Radar - daily pipeline entry point.
+
+    python -m agent.main                  # full run: collect, triage, summarize, email, save state
+    python -m agent.main --dry-run        # no email, no state changes; writes output/digest.html
+    python -m agent.main --dry-run --no-llm --since 7d   # free local preview (keyword filter only)
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import re
+import sys
+import time
+from datetime import timedelta
+from pathlib import Path
+
+import yaml
+
+from . import dedup, emailer, llm, render
+from .collectors import Context, arxiv, github, hackernews, ieee_toc, openalex, reddit, rss, utcnow, web_search
+from .util import compile_keywords, http_client, matches_keywords
+
+ROOT = Path(__file__).resolve().parent.parent
+log = logging.getLogger("radar")
+
+COLLECTORS = {
+    "arxiv": arxiv.collect,
+    "ieee_toc": ieee_toc.collect,
+    "openalex": openalex.collect,
+    "rss": rss.collect,
+    "github": github.collect,
+    "hackernews": hackernews.collect,
+    "reddit": reddit.collect,
+    "web_search": web_search.collect,
+}
+
+
+def parse_duration(value: str) -> timedelta:
+    m = re.fullmatch(r"(\d+)\s*([hd])", value.strip().lower())
+    if not m:
+        raise argparse.ArgumentTypeError("use e.g. 48h or 7d")
+    n = int(m.group(1))
+    return timedelta(hours=n) if m.group(2) == "h" else timedelta(days=n)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--config", default=str(ROOT / "config" / "sources.yaml"))
+    ap.add_argument("--since", type=parse_duration, help="override lookback window, e.g. 48h or 7d")
+    ap.add_argument("--dry-run", action="store_true", help="don't send email or update state")
+    ap.add_argument("--no-email", action="store_true", help="update state/archive but don't send email")
+    ap.add_argument("--no-llm", action="store_true", help="skip Claude (keyword filter only)")
+    ap.add_argument("--only", help="comma-separated collectors to run, e.g. arxiv,rss")
+    ap.add_argument("--ignore-seen", action="store_true", help="don't filter out previously delivered items")
+    args = ap.parse_args(argv)
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    cfg = yaml.safe_load(Path(args.config).read_text())
+    now = utcnow()
+
+    lookback_hours = cfg.get("lookback_hours", 48)
+    paper_days = cfg.get("paper_lookback_days", 10)
+    if args.since:
+        lookback_hours = int(args.since.total_seconds() // 3600)
+        paper_days = max(paper_days, args.since.days)
+
+    use_llm = not args.no_llm
+    client = None
+    if use_llm:
+        if not os.environ.get("ANTHROPIC_API_KEY") and not os.environ.get("ANTHROPIC_AUTH_TOKEN"):
+            log.warning("No ANTHROPIC_API_KEY set - running without Claude (keyword filter only)")
+            use_llm = False
+        else:
+            import anthropic
+            client = anthropic.Anthropic(max_retries=4)
+
+    models = cfg.get("models", {})
+    ctx = Context(now=now, lookback_hours=lookback_hours, paper_lookback_days=paper_days,
+                  http=http_client(), anthropic=client, models=models)
+
+    # 1. Collect -----------------------------------------------------------
+    only = set(args.only.split(",")) if args.only else None
+    candidates = []
+    sources_ok = 0
+    for name, fn in COLLECTORS.items():
+        if only and name not in only:
+            continue
+        if name not in cfg:
+            continue
+        t0 = time.time()
+        before = len(ctx.warnings)
+        try:
+            got = fn(cfg[name], ctx)
+            candidates.extend(got)
+            sources_ok += 1
+            log.info("%-11s %4d items  (%.1fs, %d warnings)", name, len(got), time.time() - t0, len(ctx.warnings) - before)
+        except Exception as exc:  # noqa: BLE001 - a broken collector must not kill the run
+            log.exception("collector %s failed", name)
+            ctx.warn(f"{name}: {type(exc).__name__}: {exc}")
+    for w in ctx.warnings:
+        log.warning(w)
+
+    # 2. Dedup + prefilter ---------------------------------------------------
+    store = dedup.SeenStore(ROOT / "state" / "seen.json")
+    unique = dedup.dedup_run(candidates)
+    fresh = unique if args.ignore_seen else [i for i in unique if not store.is_seen(i)]
+    pattern = compile_keywords(cfg.get("keywords", []))
+    pool = [i for i in fresh if not i.prefilter or matches_keywords(pattern, i.text)]
+    cap = cfg.get("relevance", {}).get("max_candidates", 400)
+    if len(pool) > cap:
+        ctx.warn(f"{len(pool)} candidates exceeded cap; triaged newest {cap}")
+        pool.sort(key=lambda i: i.published.timestamp() if i.published else 0, reverse=True)
+        pool = pool[:cap]
+    log.info("candidates=%d unique=%d unseen=%d after-prefilter=%d", len(candidates), len(unique), len(fresh), len(pool))
+
+    # 3. Triage + summarize ----------------------------------------------------
+    rel = cfg.get("relevance", {})
+    min_score = rel.get("min_score", 3)
+    if use_llm and pool:
+        llm.triage(client, pool, model=models.get("triage", "claude-haiku-4-5"),
+                   batch_size=rel.get("triage_batch_size", 25), warn=ctx.warn)
+        classified = [i for i in pool if i.relevant is not None]
+        selected = [i for i in classified if i.relevant and (i.score or 0) >= min_score]
+        low = [i for i in classified if i not in selected and (i.score or 0) >= 2]
+        unclassified = [i for i in pool if i.relevant is None]
+        log.info("triage: selected=%d low=%d rejected=%d unclassified=%d", len(selected), len(low),
+                 len(classified) - len(selected) - len(low), len(unclassified))
+        llm.summarize(client, selected, model=models.get("summary", "claude-sonnet-5"),
+                      batch_size=rel.get("summary_batch_size", 15), warn=ctx.warn)
+        delivered = classified          # unclassified items are retried next run
+    else:
+        selected = pool
+        for i in selected:
+            i.tldr = llm.fallback_tldr(i)
+        low, delivered = [], pool
+
+    # 4. Render ------------------------------------------------------------------
+    email_cfg = cfg.get("email", {})
+    subject = f"{email_cfg.get('subject_prefix', 'AMS Research Radar')} — {now:%b %d}: {len(selected)} new item{'s' if len(selected) != 1 else ''}"
+    html, md, text = render.render(selected, low=low, now=now, scanned=len(candidates), sources_ok=sources_ok,
+                                   warnings=ctx.warnings, llm=use_llm, subject=subject)
+
+    out_dir = ROOT / "output"
+    out_dir.mkdir(exist_ok=True)
+    (out_dir / "digest.html").write_text(html)
+    (out_dir / "digest.md").write_text(md)
+    log.info("wrote %s", out_dir / "digest.html")
+
+    if args.dry_run:
+        log.info("dry run: no email sent, state unchanged")
+        return 0
+
+    # 5. Deliver + persist ---------------------------------------------------------
+    if not args.no_email and (selected or email_cfg.get("send_when_empty", True)):
+        n = emailer.send(subject, html, text)
+        log.info("emailed %d recipient(s)", n)
+
+    archive = ROOT / "archive" / f"{now:%Y-%m-%d}.md"
+    archive.parent.mkdir(exist_ok=True)
+    archive.write_text(md)
+    store.add(delivered, now)
+    store.save()
+    log.info("state saved (%d keys), archive %s", len(store.data), archive.name)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

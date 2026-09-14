@@ -1,0 +1,185 @@
+# AMS Research Radar - source & relevance configuration.
+# Edit this file to add/remove sources or tune keywords; no code changes needed.
+
+lookback_hours: 48          # default window for fast-moving sources
+paper_lookback_days: 10     # journals/indexers lag; dedup prevents repeats
+
+# Local keyword prefilter (case-insensitive, matched on title + abstract).
+# Applied to sources with `prefilter: true`. Short tokens are matched as whole words.
+keywords:
+  - analog
+  - mixed-signal
+  - mixed signal
+  - ADC
+  - DAC
+  - SAR
+  - sigma-delta
+  - delta-sigma
+  - data converter
+  - PLL
+  - phase-locked
+  - VCO
+  - oscillator
+  - jitter
+  - LDO
+  - voltage regulator
+  - DC-DC
+  - boost converter
+  - bandgap
+  - voltage reference
+  - op-amp
+  - opamp
+  - operational amplifier
+  - OTA
+  - comparator
+  - LNA
+  - low-noise amplifier
+  - power amplifier
+  - CMOS amplifier
+  - RFIC
+  - RF front-end
+  - RF circuit
+  - buck converter
+  - readout circuit
+  - readout IC
+  - ROIC
+  - analog in-memory
+  - analog neural
+  - analog computing
+  - analog EDA
+  - netlist generation
+  - SPICE netlist
+  - integrated circuit
+  - transceiver
+  - SerDes
+  - wireline
+  - CDR
+  - equalizer
+  - mmWave
+  - sensor interface
+  - AFE
+  - analog front-end
+  - power management
+  - PMIC
+  - charge pump
+  - transistor sizing
+  - circuit sizing
+  - device sizing
+  - analog layout
+  - placement and routing
+  - SPICE
+  - circuit optimization
+  - circuit design automation
+  - compute-in-memory
+
+arxiv:
+  # Daily "new submissions" RSS listings (reliable, no rate limit).
+  categories: [cs.AR, eess.SP, eess.SY, cs.ET, cs.LG, cs.NE, physics.app-ph]
+  prefilter: true
+  # arXiv API keyword search (catches cross-lists); best-effort, rate limited.
+  api_query: >-
+    abs:"analog circuit" OR abs:"mixed-signal" OR abs:"analog design" OR
+    abs:"transistor sizing" OR abs:"analog layout" OR abs:"circuit sizing" OR
+    abs:"analog integrated circuit" OR abs:"data converter" OR abs:"phase-locked loop" OR
+    abs:"low-dropout regulator" OR abs:"operational amplifier"
+
+ieee_toc:
+  # IEEE Xplore "new table of contents" RSS feeds (punumber: name).
+  # Issues bundle papers published online weeks earlier, hence the longer window.
+  prefilter: false
+  lookback_days: 45
+  feeds:
+    4: IEEE JSSC
+    8782712: IEEE Open J. Solid-State Circuits
+    8919: IEEE TCAS-I
+    8784029: IEEE Open J. Circuits and Systems
+    5503868: IEEE JETCAS
+    92: IEEE TVLSI
+    43: IEEE TCAD
+    22: IEEE TMTT
+
+openalex:
+  prefilter: true
+  # Full-text searches; results are restricted to the publication window.
+  queries:
+    - analog integrated circuit
+    - mixed-signal integrated circuit
+    - analog-to-digital converter CMOS
+    - phase-locked loop CMOS
+    - low-dropout regulator
+    - analog circuit sizing machine learning
+    - analog layout automation
+    - reinforcement learning circuit design
+    - large language model analog circuit
+    - Bayesian optimization circuit
+  per_query: 50
+
+rss:
+  # name: {url, prefilter}
+  SemiEngineering: {url: "https://semiengineering.com/feed/", prefilter: true}
+  EE Times: {url: "https://www.eetimes.com/feed/", prefilter: true}
+  IEEE Spectrum (Semiconductors): {url: "https://spectrum.ieee.org/feeds/topic/semiconductors.rss", prefilter: true}
+  EDN / Planet Analog: {url: "https://www.edn.com/feed/", prefilter: true}
+  EE World Online: {url: "https://www.eeworldonline.com/feed/", prefilter: true}
+  eeNews Europe: {url: "https://www.eenewseurope.com/en/feed/", prefilter: true}
+  Electronics Weekly: {url: "https://www.electronicsweekly.com/feed/", prefilter: true}
+  All About Circuits: {url: "https://www.allaboutcircuits.com/rss/", prefilter: true}
+  Microwave Journal: {url: "https://www.microwavejournal.com/rss/articles", prefilter: true}
+  Tech Design Forums: {url: "https://www.techdesignforums.com/feed/", prefilter: true}
+  IEEE SSCS: {url: "https://sscs.ieee.org/feed/", prefilter: false}
+  Siemens EDA Blogs: {url: "https://blogs.sw.siemens.com/feed/", prefilter: true}
+
+github:
+  prefilter: true
+  queries:
+    - analog circuit
+    - analog layout
+    - circuit sizing
+    - mixed-signal
+    - analog IC
+    - spice netlist
+    - ngspice
+    - xschem
+    - skywater analog
+    - ADC design
+    - PLL design
+    - LDO design
+  lookback_days: 7
+
+hackernews:
+  prefilter: true
+  queries: [analog circuit, mixed-signal, ADC, analog chip, chip design, EDA, SPICE]
+
+reddit:
+  # Reddit RSS; frequently rate-limited from cloud runners (best-effort).
+  subreddits:
+    chipdesign: {prefilter: false}
+    VLSI: {prefilter: false}
+    rfelectronics: {prefilter: true}
+    electronics: {prefilter: true}
+    ECE: {prefilter: true}
+
+web_search:
+  enabled: true
+  max_uses: 8
+  # Covers sites that block feed readers, plus the open web.
+  queries:
+    - new analog or mixed-signal integrated circuit design research published in the last 48 hours
+    - new machine learning or LLM methods for analog circuit design automation (sizing, layout, topology) announced in the last 48 hours
+    - latest posts from Analog Devices Analog Dialogue, TI, Cadence, Synopsys, or Keysight blogs about analog/mixed-signal design
+    - new open-source analog/mixed-signal EDA tools, datasets or benchmarks released this week
+
+relevance:
+  min_score: 3           # items below this go to the archive only
+  triage_batch_size: 25
+  summary_batch_size: 15
+  max_candidates: 400    # safety cap on LLM triage per run
+
+models:
+  triage: claude-haiku-4-5
+  summary: claude-sonnet-5
+  web_search: claude-sonnet-5
+
+email:
+  subject_prefix: "AMS Research Radar"
+  send_when_empty: true
