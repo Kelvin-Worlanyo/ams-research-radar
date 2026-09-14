@@ -29,7 +29,7 @@ def _subtopic_label(subtopic: str | None) -> str:
     return label[0].upper() + label[1:]
 
 
-def group_items(items: list[Item], llm: bool) -> list[dict]:
+def group_items(items: list[Item], llm: bool, min_for_subheadings: int = 5) -> list[dict]:
     groups = []
     if llm:
         for cat in CATEGORIES:
@@ -40,9 +40,12 @@ def group_items(items: list[Item], llm: bool) -> list[dict]:
             for i in in_cat:
                 by_sub[_subtopic_label(i.subtopic)].append(i)
             # biggest / highest-scoring subtopics first
-            subs = sorted(by_sub.items(), key=lambda kv: (-max(x.score or 0 for x in kv[1]), -len(kv[1]), kv[0]))
-            groups.append({"name": cat, "count": len(in_cat),
-                           "subgroups": [{"name": name, "items": sorted(v, key=_sort_key)} for name, v in subs]})
+            if len(in_cat) < min_for_subheadings or len(by_sub) == 1:
+                subgroups = [{"name": "", "items": sorted(in_cat, key=_sort_key)}]
+            else:
+                subs = sorted(by_sub.items(), key=lambda kv: (kv[0] == "Other", -max(x.score or 0 for x in kv[1]), -len(kv[1]), kv[0]))
+                subgroups = [{"name": name, "items": sorted(v, key=_sort_key)} for name, v in subs]
+            groups.append({"name": cat, "count": len(in_cat), "subgroups": subgroups})
     else:
         for kind, label in KIND_LABELS.items():
             in_kind = sorted((i for i in items if i.kind == kind), key=_sort_key)

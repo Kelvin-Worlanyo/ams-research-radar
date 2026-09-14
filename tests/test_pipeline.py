@@ -69,6 +69,9 @@ def test_web_search_results_parsing_is_tolerant():
     assert len(items) == 1 and items[0].source == "Web: x"
     assert web_search.parse_results("<results>not json</results>") == []
     assert web_search.parse_results("no tags") == []
+    # code fences, an earlier mention of the tag, and trailing prose are tolerated
+    messy = 'I will put them in <results></results> tags.\n<results>\n```json\n[{"title":"A","url":"https://a.io"}]\n```\n</results>\nDone.'
+    assert [i.title for i in web_search.parse_results(messy)] == ["A"]
 
 
 def test_normalize_url_strips_tracking():
@@ -140,8 +143,8 @@ class FakeClient:
 def test_triage_applies_verdicts_and_clamps_scores():
     items = [Item(title=f"t{i}", url=f"https://e/{i}", source="s", kind="paper") for i in range(2)]
     client = FakeClient([{"verdicts": [
-        {"id": 0, "relevant": True, "category": "AMS Design", "subtopic": "PLL", "score": 9, "reason": "r"},
-        {"id": 1, "relevant": False, "category": "Industry & Discussion", "subtopic": "x", "score": 1, "reason": "r"},
+        {"id": 0, "relevant": True, "category": "AMS Design", "subtopic": "PLL & clocking", "score": 9, "reason": "r"},
+        {"id": 1, "relevant": False, "category": "Industry & Discussion", "subtopic": "Other", "score": 1, "reason": "r"},
     ]}])
     warnings = []
     llm.triage(client, items, model="m", batch_size=10, warn=warnings.append)
@@ -159,10 +162,12 @@ def test_triage_bad_output_leaves_items_unclassified():
 
 
 def test_render_groups_by_category_and_subtopic():
-    a = Item(title="PLL paper", url="https://e/1", source="JSSC", kind="paper", category="AMS Design", subtopic="PLL/Clocking", score=4, tldr="x")
-    b = Item(title="RL sizing", url="https://e/2", source="arXiv", kind="paper", category="AI/ML for AMS", subtopic="Circuit sizing", score=5, tldr="<b>y</b>")
-    html, md, text = render.render([a, b], low=[], now=NOW, scanned=10, sources_ok=3, warnings=["reddit: 429"], llm=True, subject="s")
+    ams = [Item(title=f"PLL paper {n}", url=f"https://e/{n}", source="JSSC", kind="paper", category="AMS Design",
+                subtopic="PLL & clocking" if n % 2 else "Data converters", score=4, tldr="x") for n in range(6)]
+    b = Item(title="RL sizing", url="https://e/r", source="arXiv", kind="paper", category="AI/ML for AMS", subtopic="Circuit sizing & optimization", score=5, tldr="<b>y</b>")
+    html, md, text = render.render(ams + [b], low=[], now=NOW, scanned=10, sources_ok=3, warnings=["reddit: 429"], llm=True, subject="s")
     assert html.index("AI/ML for AMS") < html.index("AMS Design")
     assert "&lt;b&gt;y&lt;/b&gt;" in html          # item text is escaped in HTML
-    assert "## AI/ML for AMS (1)" in md and "PLL/Clocking" in md
+    assert "## AI/ML for AMS (1)" in md and "### PLL &amp; clocking" not in md and "### PLL & clocking" in md
+    assert "### Circuit sizing" not in md          # small sections get no subheadings
     assert "reddit: 429" in html

@@ -161,6 +161,7 @@ reddit:
 web_search:
   enabled: true
   max_uses: 8
+  lookback_days: 7     # dedup prevents repeats; a wider window finds more
   # Covers sites that block feed readers, plus the open web.
   queries:
     - new analog or mixed-signal integrated circuit design research published in the last 48 hours
@@ -170,6 +171,9 @@ web_search:
 
 relevance:
   min_score: 3           # items below this go to the archive only
+  min_score_by_kind:     # stricter bar for noisier source types
+    code: 4
+    discussion: 4
   triage_batch_size: 25
   summary_batch_size: 15
   max_candidates: 400    # safety cap on LLM triage per run

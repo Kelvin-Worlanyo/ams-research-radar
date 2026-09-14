@@ -13,6 +13,24 @@ CATEGORIES = (
     "Industry & Discussion",
 )
 
+SUBTOPICS = (
+    "Data converters",
+    "PLL & clocking",
+    "Amplifiers & filters",
+    "Power management",
+    "RF & mmWave",
+    "Wireline & SerDes",
+    "Sensor & biomedical interfaces",
+    "References & oscillators",
+    "Compute-in-memory & neuromorphic",
+    "Circuit sizing & optimization",
+    "Topology & netlist generation",
+    "Layout automation",
+    "Modeling & verification",
+    "Simulators & design flows",
+    "Other",
+)
+
 
 @dataclass
 class Item:

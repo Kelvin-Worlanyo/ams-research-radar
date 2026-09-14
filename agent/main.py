@@ -125,7 +125,8 @@ def main(argv: list[str] | None = None) -> int:
         llm.triage(client, pool, model=models.get("triage", "claude-haiku-4-5"),
                    batch_size=rel.get("triage_batch_size", 25), warn=ctx.warn)
         classified = [i for i in pool if i.relevant is not None]
-        selected = [i for i in classified if i.relevant and (i.score or 0) >= min_score]
+        kind_min = rel.get("min_score_by_kind", {})
+        selected = [i for i in classified if i.relevant and (i.score or 0) >= kind_min.get(i.kind, min_score)]
         low = [i for i in classified if i not in selected and (i.score or 0) >= 2]
         unclassified = [i for i in pool if i.relevant is None]
         log.info("triage: selected=%d low=%d rejected=%d unclassified=%d", len(selected), len(low),

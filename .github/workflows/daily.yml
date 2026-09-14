@@ -13,6 +13,10 @@ on:
         description: "Dry run (no email, no state commit)"
         type: boolean
         default: false
+      ignore_seen:
+        description: "Include already-delivered items (for testing)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -48,10 +52,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_SINCE: ${{ inputs.since }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_IGNORE_SEEN: ${{ inputs.ignore_seen }}
         run: |
           ARGS=""
           if [ -n "$INPUT_SINCE" ]; then ARGS="$ARGS --since $INPUT_SINCE"; fi
           if [ "$INPUT_DRY_RUN" = "true" ]; then ARGS="$ARGS --dry-run"; fi
+          if [ "$INPUT_IGNORE_SEEN" = "true" ]; then ARGS="$ARGS --ignore-seen"; fi
           python -m agent.main $ARGS
 
       - name: Upload digest
