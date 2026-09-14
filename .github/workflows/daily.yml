@@ -13,6 +13,10 @@ on:
         description: "Dry run (no email, no state commit)"
         type: boolean
         default: false
+      only:
+        description: "Run only these collectors (comma-separated, e.g. web_search). Blank = all."
+        required: false
+        default: ""
       ignore_seen:
         description: "Include already-delivered items (for testing)"
         type: boolean
@@ -53,11 +57,13 @@ jobs:
           INPUT_SINCE: ${{ inputs.since }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
           INPUT_IGNORE_SEEN: ${{ inputs.ignore_seen }}
+          INPUT_ONLY: ${{ inputs.only }}
         run: |
           ARGS=""
           if [ -n "$INPUT_SINCE" ]; then ARGS="$ARGS --since $INPUT_SINCE"; fi
           if [ "$INPUT_DRY_RUN" = "true" ]; then ARGS="$ARGS --dry-run"; fi
           if [ "$INPUT_IGNORE_SEEN" = "true" ]; then ARGS="$ARGS --ignore-seen"; fi
+          if [ -n "$INPUT_ONLY" ]; then ARGS="$ARGS --only $INPUT_ONLY"; fi
           python -m agent.main $ARGS
 
       - name: Upload digest

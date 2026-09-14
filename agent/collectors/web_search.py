@@ -72,6 +72,37 @@ def parse_results(text: str) -> list[Item]:
     return items
 
 
+def _run_search(client, model: str, prompt: str, tools: list[dict]):
+    """Run one search conversation. Returns (answer text, tool error codes, number of searches, stop_reason)."""
+    messages: list[dict] = [{"role": "user", "content": prompt}]
+    content: list = []
+    response = None
+    for _ in range(4):  # resume server-side pause_turn a few times at most
+        response = client.messages.create(
+            model=model,
+            max_tokens=16000,
+            output_config={"effort": "medium"},
+            tools=tools,
+            messages=messages,
+        )
+        content.extend(response.content)
+        if response.stop_reason != "pause_turn":
+            break
+        messages = [messages[0], {"role": "assistant", "content": response.content}]
+
+    errors, searches = [], 0
+    for block in content:
+        if block.type == "web_search_tool_result":
+            searches += 1
+            if not isinstance(block.content, list):  # error results are an object, successes a list
+                errors.append(str(getattr(block.content, "error_code", "unknown_error")))
+    stop = getattr(response, "stop_reason", None)
+    if stop == "refusal":
+        return "", errors, searches, stop
+    text = "".join(b.text for b in (response.content if response else []) if b.type == "text")
+    return text, errors, searches, stop
+
+
 def collect(cfg: dict, ctx: Context) -> list[Item]:
     if not cfg.get("enabled", True):
         return []
@@ -85,34 +116,28 @@ def collect(cfg: dict, ctx: Context) -> list[Item]:
         since=(ctx.now - timedelta(days=cfg.get("lookback_days", 7))).date().isoformat(),
         queries="\n".join(f"- {q}" for q in cfg.get("queries", [])),
     )
-    messages: list[dict] = [{"role": "user", "content": prompt}]
-    tools = [{**WEB_SEARCH_TOOL, "max_uses": cfg.get("max_uses", 8)}]
-
-    response = None
-    for _ in range(4):  # resume server-side pause_turn a few times at most
-        response = client.messages.create(
-            model=ctx.models.get("web_search", "claude-sonnet-5"),
-            max_tokens=16000,
-            output_config={"effort": "medium"},
-            tools=tools,
-            messages=messages,
-        )
-        if response.stop_reason != "pause_turn":
-            break
-        messages = [messages[0], {"role": "assistant", "content": response.content}]
-
-    if response is None or response.stop_reason in ("refusal", "pause_turn"):
-        ctx.warn(f"Web search: no usable response ({getattr(response, 'stop_reason', None)})")
-        return []
-    text = "".join(b.text for b in response.content if b.type == "text")
     raw_path = Path(__file__).resolve().parents[2] / "output" / "web_search_raw.txt"
     raw_path.parent.mkdir(exist_ok=True)
-    raw_path.write_text(f"stop_reason={response.stop_reason}\n\n{text}")
+    log_lines: list[str] = []
+
+    text, errors, searches = "", [], 0
+    # The dynamic-filtering tool version is preferred; fall back to the basic one if it errors out.
+    for tool_type in (WEB_SEARCH_TOOL["type"], "web_search_20250305"):
+        tools = [{"type": tool_type, "name": "web_search", "max_uses": cfg.get("max_uses", 8)}]
+        text, errors, searches, stop = _run_search(client, ctx.models.get("web_search", "claude-sonnet-5"), prompt, tools)
+        log_lines.append(f"[{tool_type}] stop_reason={stop} searches={searches} errors={errors}")
+        if searches > 0 and len(errors) < searches:
+            break
+
+    raw_path.write_text("\n".join(log_lines) + "\n\n" + text)
+    if errors and searches and len(errors) >= searches:
+        ctx.warn(f"Web search: every search failed ({', '.join(sorted(set(errors)))})")
+        return []
 
     items = parse_results(text)
     if not items:
         if _extract_json_array(text) == []:
             ctx.warn("Web search: model reported no qualifying items")
         else:
-            ctx.warn(f"Web search: could not parse results (stop_reason={response.stop_reason}, {len(text)} chars)")
+            ctx.warn(f"Web search: could not parse results ({len(text)} chars)")
     return items
