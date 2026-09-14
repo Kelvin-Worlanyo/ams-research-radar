@@ -52,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-email", action="store_true", help="update state/archive but don't send email")
     ap.add_argument("--no-llm", action="store_true", help="skip Claude (keyword filter only)")
     ap.add_argument("--only", help="comma-separated collectors to run, e.g. arxiv,rss")
+    ap.add_argument("--web-search", action="store_true", help="run web search even if today isn't a scheduled web-search day")
     ap.add_argument("--ignore-seen", action="store_true", help="don't filter out previously delivered items")
     args = ap.parse_args(argv)
 
@@ -81,7 +82,8 @@ def main(argv: list[str] | None = None) -> int:
 
     models = cfg.get("models", {})
     ctx = Context(now=now, lookback_hours=lookback_hours, paper_lookback_days=paper_days,
-                  http=http_client(), anthropic=client, models=models)
+                  http=http_client(), anthropic=client, models=models,
+                  force_web_search=args.web_search)
 
     # 1. Collect -----------------------------------------------------------
     only = set(args.only.split(",")) if args.only else None

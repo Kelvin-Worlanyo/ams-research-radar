@@ -160,10 +160,11 @@ reddit:
 
 web_search:
   enabled: true
-  lookback_days: 10       # dedup prevents repeats; a wider window finds more
-  max_uses: 12            # web searches per run
-  max_fetches: 8          # page fetches per run
-  max_content_tokens: 25000
+  weekdays: [Mon]         # web search is the costliest step, so it runs weekly (UTC day)
+  lookback_days: 8        # covers the week since the last run; dedup prevents repeats
+  max_uses: 6             # web searches per run
+  max_fetches: 6          # page fetches per run
+  max_content_tokens: 12000
   # Listing pages fetched from Anthropic's servers (these sites block GitHub's runners).
   pages:
     - https://www.analog.com/en/resources/analog-dialogue.html

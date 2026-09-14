@@ -15,6 +15,7 @@ class Context:
     http: httpx.Client
     anthropic: object | None = None      # anthropic.Anthropic when LLM features are on
     models: dict = field(default_factory=dict)
+    force_web_search: bool = False
     warnings: list[str] = field(default_factory=list)
 
     @property

@@ -115,6 +115,9 @@ def collect(cfg: dict, ctx: Context) -> list[Item]:
     if ctx.anthropic is None:
         ctx.warn("Web search: skipped (LLM disabled or no API key)")
         return []
+    weekdays = cfg.get("weekdays")
+    if weekdays and not ctx.force_web_search and ctx.now.strftime("%a") not in weekdays:
+        return []  # not a web-search day
 
     client: anthropic.Anthropic = ctx.anthropic  # type: ignore[assignment]
     prompt = PROMPT.format(

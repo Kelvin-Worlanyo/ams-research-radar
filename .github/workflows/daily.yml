@@ -17,6 +17,10 @@ on:
         description: "Run only these collectors (comma-separated, e.g. web_search). Blank = all."
         required: false
         default: ""
+      web_search:
+        description: "Force web search even if it isn't a web-search day"
+        type: boolean
+        default: false
       ignore_seen:
         description: "Include already-delivered items (for testing)"
         type: boolean
@@ -58,12 +62,14 @@ jobs:
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
           INPUT_IGNORE_SEEN: ${{ inputs.ignore_seen }}
           INPUT_ONLY: ${{ inputs.only }}
+          INPUT_WEB_SEARCH: ${{ inputs.web_search }}
         run: |
           ARGS=""
           if [ -n "$INPUT_SINCE" ]; then ARGS="$ARGS --since $INPUT_SINCE"; fi
           if [ "$INPUT_DRY_RUN" = "true" ]; then ARGS="$ARGS --dry-run"; fi
           if [ "$INPUT_IGNORE_SEEN" = "true" ]; then ARGS="$ARGS --ignore-seen"; fi
           if [ -n "$INPUT_ONLY" ]; then ARGS="$ARGS --only $INPUT_ONLY"; fi
+          if [ "$INPUT_WEB_SEARCH" = "true" ]; then ARGS="$ARGS --web-search"; fi
           python -m agent.main $ARGS
 
       - name: Upload digest
