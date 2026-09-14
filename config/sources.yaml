@@ -160,14 +160,23 @@ reddit:
 
 web_search:
   enabled: true
-  max_uses: 8
-  lookback_days: 7     # dedup prevents repeats; a wider window finds more
-  # Covers sites that block feed readers, plus the open web.
+  lookback_days: 10       # dedup prevents repeats; a wider window finds more
+  max_uses: 12            # web searches per run
+  max_fetches: 8          # page fetches per run
+  max_content_tokens: 25000
+  # Listing pages fetched from Anthropic's servers (these sites block GitHub's runners).
+  pages:
+    - https://www.analog.com/en/resources/analog-dialogue.html
+    - https://community.cadence.com/cadence_blogs_8/b/cic
+    - https://www.synopsys.com/blogs/chip-design.html
+    - https://www.keysight.com/blogs/en/tech/sim-des
+    - https://www.allaboutcircuits.com/news/
+    - https://www.eenewseurope.com/en/category/news/analog-news/
   queries:
-    - new analog or mixed-signal integrated circuit design research published in the last 48 hours
-    - new machine learning or LLM methods for analog circuit design automation (sizing, layout, topology) announced in the last 48 hours
-    - latest posts from Analog Devices Analog Dialogue, TI, Cadence, Synopsys, or Keysight blogs about analog/mixed-signal design
-    - new open-source analog/mixed-signal EDA tools, datasets or benchmarks released this week
+    - new analog or mixed-signal IC design paper or article this week
+    - machine learning OR LLM analog circuit sizing OR layout automation new paper
+    - ISSCC OR CICC OR VLSI Symposium analog mixed-signal new paper
+    - open-source analog EDA tool OR dataset release
 
 relevance:
   min_score: 3           # items below this go to the archive only

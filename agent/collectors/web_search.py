@@ -13,19 +13,23 @@ from ..util import clean_text, parse_date
 from . import Context
 
 WEB_SEARCH_TOOL = {"type": "web_search_20260209", "name": "web_search"}
+WEB_FETCH_TOOL = {"type": "web_fetch_20260209", "name": "web_fetch"}
 _RESULTS_RE = re.compile(r"<results>(.*?)</results>", re.DOTALL)
 
 PROMPT = """Today is {today}. You are a research scout for an analog/mixed-signal (AMS) integrated circuit design research group.
 
-Use web search to find items published or announced since {since} about:
+Find specific items published or announced since {since} about:
 - analog / mixed-signal / RF / power-management IC design (data converters, PLLs, amplifiers, regulators, transceivers, sensor front-ends, ...)
 - AI/ML applied to analog or mixed-signal circuit design (sizing, topology generation, layout automation, LLM agents for circuits, surrogate models, ...)
 - new open-source AMS EDA tools, datasets, or benchmarks
 
-Search suggestions:
+Step 1 - use web_fetch on these listing pages (skip any that fail) and pick out recent, relevant posts:
+{pages}
+
+Step 2 - use web_search to fill gaps, e.g.:
 {queries}
 
-Only include specific items (a paper, article, blog post, product/tool release, repository) with a direct URL and a publication date on or after {since}. Aim for 5-20 items; quality over quantity. Skip generic landing pages, job posts, market reports, and anything older.
+Only include specific items (a paper, article, blog post, product/tool release, repository) with a direct URL, published on or after {since} when a date is visible. Skip generic landing pages, job posts, webinars, market reports, and anything older. Quality over quantity.
 
 When done, output ONLY a JSON array wrapped in <results></results> tags. Each element:
 {{"title": str, "url": str, "source": str (site or venue), "published": "YYYY-MM-DD" or null, "description": str (1-2 sentences, factual)}}
@@ -115,6 +119,7 @@ def collect(cfg: dict, ctx: Context) -> list[Item]:
         today=ctx.now.date().isoformat(),
         since=(ctx.now - timedelta(days=cfg.get("lookback_days", 7))).date().isoformat(),
         queries="\n".join(f"- {q}" for q in cfg.get("queries", [])),
+        pages="\n".join(f"- {u}" for u in cfg.get("pages", [])),
     )
     raw_path = Path(__file__).resolve().parents[2] / "output" / "web_search_raw.txt"
     raw_path.parent.mkdir(exist_ok=True)
@@ -123,7 +128,10 @@ def collect(cfg: dict, ctx: Context) -> list[Item]:
     text, errors, searches = "", [], 0
     # The dynamic-filtering tool version is preferred; fall back to the basic one if it errors out.
     for tool_type in (WEB_SEARCH_TOOL["type"], "web_search_20250305"):
-        tools = [{"type": tool_type, "name": "web_search", "max_uses": cfg.get("max_uses", 8)}]
+        tools = [{"type": tool_type, "name": "web_search", "max_uses": cfg.get("max_uses", 12)}]
+        if tool_type == WEB_SEARCH_TOOL["type"] and cfg.get("pages"):
+            tools.append({**WEB_FETCH_TOOL, "max_uses": cfg.get("max_fetches", 8),
+                          "max_content_tokens": cfg.get("max_content_tokens", 25000)})
         text, errors, searches, stop = _run_search(client, ctx.models.get("web_search", "claude-sonnet-5"), prompt, tools)
         log_lines.append(f"[{tool_type}] stop_reason={stop} searches={searches} errors={errors}")
         if searches > 0 and len(errors) < searches:
