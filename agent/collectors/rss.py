@@ -34,10 +34,17 @@ def collect(cfg: dict, ctx: Context) -> list[Item]:
     for name, feed in (cfg or {}).items():
         try:
             resp = get_with_retry(ctx.http, feed["url"])
-            for i in parse(resp.content, name):
-                if within(i.published, ctx.since):
-                    i.prefilter = feed.get("prefilter", True)
-                    items.append(i)
+            got = parse(resp.content, name)
+            floor = ctx.floor(f"rss:{name}", ctx.since)
+            fresh = []
+            for i in got:
+                if i.published is not None and i.published < floor:
+                    break          # feeds are newest-first; everything below is older
+                i.prefilter = feed.get("prefilter", True)
+                fresh.append(i)
+                ctx.observe(f"rss:{name}", i.published)
+            ctx.count(name, examined=len(got), kept=len(fresh))
+            items.extend(fresh)
         except Exception as exc:  # noqa: BLE001
             ctx.warn(f"RSS {name}: {exc}")
     return items

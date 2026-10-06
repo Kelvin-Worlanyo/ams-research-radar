@@ -17,6 +17,7 @@ from pathlib import Path
 
 import yaml
 
+from . import cursors as cursors_mod
 from . import dedup, emailer, llm, render, usage
 from .collectors import Context, arxiv, github, hackernews, ieee_toc, openalex, reddit, rss, utcnow, web_search
 from .util import compile_keywords, http_client, matches_keywords
@@ -52,6 +53,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-email", action="store_true", help="update state/archive but don't send email")
     ap.add_argument("--no-llm", action="store_true", help="skip Claude (keyword filter only)")
     ap.add_argument("--only", help="comma-separated collectors to run, e.g. arxiv,rss")
+    ap.add_argument("--no-cursors", action="store_true",
+                    help="disable per-source cursors (legacy full-window fetch; for A/B measurement)")
+    ap.add_argument("--cursors-file", help="use this cursor file instead of state/cursors.json (experiments)")
+    ap.add_argument("--stats-json", help="write per-source retrieval stats to this file")
     ap.add_argument("--web-search", action="store_true", help="run web search even if today isn't a scheduled web-search day")
     ap.add_argument("--ignore-seen", action="store_true", help="don't filter out previously delivered items")
     args = ap.parse_args(argv)
@@ -60,6 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     cfg = yaml.safe_load(Path(args.config).read_text())
     now = utcnow()
+    run_started = time.time()
 
     lookback_hours = cfg.get("lookback_hours", 48)
     paper_days = cfg.get("paper_lookback_days", 10)
@@ -81,9 +87,11 @@ def main(argv: list[str] | None = None) -> int:
             client = anthropic.Anthropic(max_retries=4)
 
     models = cfg.get("models", {})
+    cursor_path = Path(args.cursors_file) if args.cursors_file else ROOT / "state" / "cursors.json"
+    cur = cursors_mod.Cursors(cursor_path, enabled=not args.no_cursors)
     ctx = Context(now=now, lookback_hours=lookback_hours, paper_lookback_days=paper_days,
                   http=http_client(), anthropic=client, models=models,
-                  force_web_search=args.web_search)
+                  force_web_search=args.web_search, cursors=cur)
 
     # 1. Collect -----------------------------------------------------------
     only = set(args.only.split(",")) if args.only else None
@@ -119,6 +127,15 @@ def main(argv: list[str] | None = None) -> int:
         pool.sort(key=lambda i: i.published.timestamp() if i.published else 0, reverse=True)
         pool = pool[:cap]
     log.info("candidates=%d unique=%d unseen=%d after-prefilter=%d", len(candidates), len(unique), len(fresh), len(pool))
+    examined = sum(v["examined"] for v in ctx.stats.values())
+    log.info("retrieval: examined=%d kept=%d (cursors %s)", examined,
+             sum(v["kept"] for v in ctx.stats.values()), "off" if args.no_cursors else "on")
+    if args.stats_json:
+        import json as _json
+        Path(args.stats_json).write_text(_json.dumps(
+            {"cursors": not args.no_cursors, "per_source": ctx.stats, "examined": examined,
+             "candidates": len(candidates), "unique": len(unique), "unseen": len(fresh),
+             "after_prefilter": len(pool), "seconds": round(time.time() - run_started, 1)}, indent=2))
 
     # 3. Triage + summarize ----------------------------------------------------
     rel = cfg.get("relevance", {})
@@ -162,6 +179,8 @@ def main(argv: list[str] | None = None) -> int:
     log.info("Claude usage: %s | estimated total $%.2f", usage_line, usage_cost)
 
     if args.dry_run:
+        if args.cursors_file:          # experiment mode: cursors are the thing being measured
+            cur.save()
         log.info("dry run: no email sent, state unchanged")
         return 0
 
@@ -175,6 +194,7 @@ def main(argv: list[str] | None = None) -> int:
     archive.write_text(md)
     store.add(delivered, now)
     store.save()
+    cur.save()
     log.info("state saved (%d keys), archive %s", len(store.data), archive.name)
     return 0
 

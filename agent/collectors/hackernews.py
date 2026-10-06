@@ -29,12 +29,16 @@ def parse(data: dict) -> list[Item]:
 
 def collect(cfg: dict, ctx: Context) -> list[Item]:
     items: list[Item] = []
-    ts = int(ctx.since.timestamp())
+    ts = int(ctx.floor("hackernews", ctx.since).timestamp())
     for q in cfg.get("queries", []):
         params = {"query": q, "tags": "story", "numericFilters": f"created_at_i>{ts}", "hitsPerPage": 50}
         try:
             resp = get_with_retry(ctx.http, API_URL, params=params)
-            items.extend(parse(resp.json()))
+            got = parse(resp.json())
+            ctx.count("Hacker News", examined=len(got), kept=len(got))
+            for i in got:
+                ctx.observe("hackernews", i.published)
+            items.extend(got)
         except Exception as exc:  # noqa: BLE001
             ctx.warn(f"Hacker News '{q}': {exc}")
     for i in items:

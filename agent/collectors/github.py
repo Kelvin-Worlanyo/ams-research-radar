@@ -35,7 +35,7 @@ def parse(data: dict) -> list[Item]:
 
 
 def collect(cfg: dict, ctx: Context) -> list[Item]:
-    since = (ctx.now - timedelta(days=cfg.get("lookback_days", 7))).date().isoformat()
+    since = ctx.floor("github", ctx.now - timedelta(days=cfg.get("lookback_days", 7))).date().isoformat()
     headers = {"Accept": "application/vnd.github+json"}
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if token:
@@ -45,7 +45,11 @@ def collect(cfg: dict, ctx: Context) -> list[Item]:
         params = {"q": f"{q} created:>={since}", "sort": "updated", "order": "desc", "per_page": 30}
         try:
             resp = get_with_retry(ctx.http, API_URL, params=params, headers=headers)
-            items.extend(parse(resp.json()))
+            got = parse(resp.json())
+            ctx.count("GitHub", examined=len(got), kept=len(got))
+            for i in got:
+                ctx.observe("github", i.published)
+            items.extend(got)
         except Exception as exc:  # noqa: BLE001
             ctx.warn(f"GitHub '{q}': {exc}")
         time.sleep(0.5 if token else 6)  # unauthenticated search: 10 req/min

@@ -68,9 +68,16 @@ def collect(cfg: dict, ctx: Context) -> list[Item]:
     prefilter = cfg.get("prefilter", True)
     items: list[Item] = []
     for cat in cfg.get("categories", []):
+        key = f"arxiv:{cat}"
+        floor = ctx.floor(key, ctx.since)
         try:
             resp = get_with_retry(ctx.http, RSS_URL.format(cat=cat))
-            items.extend(parse_rss(resp.content, cat))
+            got = parse_rss(resp.content, cat)
+            fresh = [i for i in got if within(i.published, floor)]
+            ctx.count(f"arXiv {cat}", examined=len(got), kept=len(fresh))
+            for i in fresh:
+                ctx.observe(key, i.published)
+            items.extend(fresh)
         except Exception as exc:  # noqa: BLE001 - one category failing shouldn't stop the rest
             ctx.warn(f"arXiv RSS {cat}: {exc}")
         time.sleep(1)
@@ -79,7 +86,16 @@ def collect(cfg: dict, ctx: Context) -> list[Item]:
     if query:
         try:
             resp = get_with_retry(ctx.http, API_URL.format(q=quote(query)), retries=3, backoff=10)
-            items.extend(i for i in parse_api(resp.content) if within(i.published, ctx.since))
+            got = parse_api(resp.content)          # server-sorted newest-first
+            floor = ctx.floor("arxiv:search", ctx.since)
+            fresh = []
+            for i in got:                           # early stop: the list is time-ordered
+                if i.published is not None and i.published < floor:
+                    break
+                fresh.append(i)
+                ctx.observe("arxiv:search", i.published)
+            ctx.count("arXiv (search)", examined=len(got), kept=len(fresh))
+            items.extend(fresh)
         except Exception as exc:  # noqa: BLE001
             ctx.warn(f"arXiv API search: {exc}")
 

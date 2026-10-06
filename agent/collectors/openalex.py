@@ -42,7 +42,7 @@ def parse(data: dict) -> list[Item]:
 
 
 def collect(cfg: dict, ctx: Context) -> list[Item]:
-    since = ctx.paper_since.date().isoformat()
+    since = ctx.floor("openalex", ctx.paper_since).date().isoformat()
     until = ctx.now.date().isoformat()
     items: list[Item] = []
     for q in cfg.get("queries", []):
@@ -58,7 +58,11 @@ def collect(cfg: dict, ctx: Context) -> list[Item]:
             params["mailto"] = mailto
         try:
             resp = get_with_retry(ctx.http, API_URL, params=params)
-            items.extend(parse(resp.json()))
+            got = parse(resp.json())
+            ctx.count("OpenAlex", examined=len(got), kept=len(got))
+            for i in got:
+                ctx.observe("openalex", i.published)
+            items.extend(got)
         except Exception as exc:  # noqa: BLE001
             ctx.warn(f"OpenAlex '{q}': {exc}")
     for i in items:

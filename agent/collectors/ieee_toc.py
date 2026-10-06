@@ -49,7 +49,13 @@ def collect(cfg: dict, ctx: Context) -> list[Item]:
             time.sleep(cfg.get("delay_seconds", 2))  # hammering all 8 feeds at once triggers blocking
         try:
             resp = get_with_retry(ctx.http, TOC_URL.format(punumber=punumber))
-            items.extend(i for i in parse(resp.content, journal) if within(i.published, since))
+            got = parse(resp.content, journal)
+            floor = ctx.floor(f"ieee:{punumber}", since)
+            fresh = [i for i in got if within(i.published, floor)]
+            ctx.count(journal, examined=len(got), kept=len(fresh))
+            for i in fresh:
+                ctx.observe(f"ieee:{punumber}", i.published)
+            items.extend(fresh)
         except Exception as exc:  # noqa: BLE001
             ctx.warn(f"IEEE TOC {journal}: {exc}")
     for i in items:
