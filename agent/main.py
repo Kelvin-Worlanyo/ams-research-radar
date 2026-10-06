@@ -133,7 +133,9 @@ def main(argv: list[str] | None = None) -> int:
              sum(v["kept"] for v in ctx.stats.values()), "off" if args.no_cursors else "on")
     if args.stats_json:
         import json as _json
-        Path(args.stats_json).write_text(_json.dumps(
+        stats_path = Path(args.stats_json)
+        stats_path.parent.mkdir(parents=True, exist_ok=True)
+        stats_path.write_text(_json.dumps(
             {"cursors": not args.no_cursors, "per_source": ctx.stats, "examined": examined,
              "candidates": len(candidates), "unique": len(unique), "unseen": len(fresh),
              "after_prefilter": len(pool), "seconds": round(time.time() - run_started, 1)}, indent=2))
