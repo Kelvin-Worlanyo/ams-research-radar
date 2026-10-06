@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import time
 from datetime import timedelta
 
 import feedparser
@@ -43,7 +44,9 @@ def collect(cfg: dict, ctx: Context) -> list[Item]:
     # TOC feeds list a whole issue; papers first appeared online weeks earlier.
     since = ctx.now - timedelta(days=cfg.get("lookback_days", 45))
     items: list[Item] = []
-    for punumber, journal in (cfg.get("feeds") or {}).items():
+    for n, (punumber, journal) in enumerate((cfg.get("feeds") or {}).items()):
+        if n:
+            time.sleep(cfg.get("delay_seconds", 2))  # hammering all 8 feeds at once triggers blocking
         try:
             resp = get_with_retry(ctx.http, TOC_URL.format(punumber=punumber))
             items.extend(i for i in parse(resp.content, journal) if within(i.published, since))

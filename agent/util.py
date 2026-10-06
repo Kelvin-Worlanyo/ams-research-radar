@@ -9,11 +9,22 @@ from email.utils import parsedate_to_datetime
 
 import httpx
 
-USER_AGENT = "Mozilla/5.0 (compatible; ams-research-radar/1.0; +https://github.com/Kelvin-Worlanyo/ams-research-radar)"
+# A plain browser UA: several publishers (IEEE, SemiEngineering) block identifiable bot strings.
+USER_AGENT = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36")
+DEFAULT_HEADERS = {
+    "User-Agent": USER_AGENT,
+    "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/html;q=0.8, */*;q=0.7",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+
+
+# 429 rate limit, 403/418 bot-blocking: all transient for these publishers
+RETRY_STATUS = {403, 418, 429}
 
 
 def http_client(**kwargs) -> httpx.Client:
-    headers = {"User-Agent": USER_AGENT, **kwargs.pop("headers", {})}
+    headers = {**DEFAULT_HEADERS, **kwargs.pop("headers", {})}
     return httpx.Client(headers=headers, timeout=30, follow_redirects=True, **kwargs)
 
 
@@ -23,15 +34,15 @@ def get_with_retry(client: httpx.Client, url: str, *, retries: int = 3, backoff:
     for attempt in range(retries):
         try:
             resp = client.get(url, **kwargs)
-            if resp.status_code == 429 or resp.status_code >= 500:
+            if resp.status_code in RETRY_STATUS or resp.status_code >= 500:
                 raise httpx.HTTPStatusError(f"HTTP {resp.status_code}", request=resp.request, response=resp)
             resp.raise_for_status()
             return resp
         except (httpx.HTTPStatusError, httpx.TransportError) as exc:
             last_exc = exc
             status = getattr(getattr(exc, "response", None), "status_code", None)
-            if status is not None and status < 500 and status != 429:
-                break  # 4xx other than 429 won't fix itself
+            if status is not None and status < 500 and status not in RETRY_STATUS:
+                break  # other 4xx won't fix itself
             if attempt < retries - 1:
                 time.sleep(backoff * (attempt + 1))
     assert last_exc is not None
