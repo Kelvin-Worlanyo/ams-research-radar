@@ -55,6 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--only", help="comma-separated collectors to run, e.g. arxiv,rss")
     ap.add_argument("--no-cursors", action="store_true",
                     help="disable per-source cursors (legacy full-window fetch; for A/B measurement)")
+    ap.add_argument("--dump-dir", help="write candidates.jsonl (pre-triage) and verdicts.jsonl (post-triage) here")
     ap.add_argument("--cursors-file", help="use this cursor file instead of state/cursors.json (experiments)")
     ap.add_argument("--stats-json", help="write per-source retrieval stats to this file")
     ap.add_argument("--web-search", action="store_true", help="run web search even if today isn't a scheduled web-search day")
@@ -140,6 +141,17 @@ def main(argv: list[str] | None = None) -> int:
     # 3. Triage + summarize ----------------------------------------------------
     rel = cfg.get("relevance", {})
     min_score = rel.get("min_score", 3)
+
+    dump = Path(args.dump_dir) if args.dump_dir else None
+    if dump:
+        import json as _json
+        dump.mkdir(parents=True, exist_ok=True)
+        with (dump / "candidates.jsonl").open("w") as fh:   # blind set: no model output yet
+            for n, i in enumerate(pool):
+                fh.write(_json.dumps({"id": n, "title": i.title, "source": i.source, "kind": i.kind,
+                                      "url": i.url, "published": i.published.isoformat() if i.published else None,
+                                      "abstract": i.abstract[:1500], "authors": i.authors[:6]}) + "\n")
+        log.info("dumped %d candidates to %s", len(pool), dump / "candidates.jsonl")
     if use_llm and pool:
         llm.triage(client, pool, model=models.get("triage", "claude-haiku-4-5"),
                    batch_size=rel.get("triage_batch_size", 25), warn=ctx.warn)
@@ -163,6 +175,15 @@ def main(argv: list[str] | None = None) -> int:
         for i in selected:
             i.tldr = llm.fallback_tldr(i)
         low, delivered = [], pool
+
+    if dump:
+        import json as _json
+        with (dump / "verdicts.jsonl").open("w") as fh:
+            for n, i in enumerate(pool):
+                fh.write(_json.dumps({"id": n, "title": i.title, "source": i.source,
+                                      "relevant": i.relevant, "category": i.category, "subtopic": i.subtopic,
+                                      "score": i.score, "reason": i.reason, "tldr": i.tldr}) + "\n")
+        log.info("dumped verdicts to %s", dump / "verdicts.jsonl")
 
     # 4. Render ------------------------------------------------------------------
     email_cfg = cfg.get("email", {})

@@ -13,6 +13,10 @@ on:
         description: "Dry run (no email, no state commit)"
         type: boolean
         default: false
+      dump_study:
+        description: "Dump candidates.jsonl + verdicts.jsonl into the run artifact (evaluation study)"
+        type: boolean
+        default: false
       only:
         description: "Run only these collectors (comma-separated, e.g. web_search). Blank = all."
         required: false
@@ -63,6 +67,7 @@ jobs:
           INPUT_IGNORE_SEEN: ${{ inputs.ignore_seen }}
           INPUT_ONLY: ${{ inputs.only }}
           INPUT_WEB_SEARCH: ${{ inputs.web_search }}
+          INPUT_DUMP_STUDY: ${{ inputs.dump_study }}
         run: |
           ARGS=""
           if [ -n "$INPUT_SINCE" ]; then ARGS="$ARGS --since $INPUT_SINCE"; fi
@@ -70,6 +75,7 @@ jobs:
           if [ "$INPUT_IGNORE_SEEN" = "true" ]; then ARGS="$ARGS --ignore-seen"; fi
           if [ -n "$INPUT_ONLY" ]; then ARGS="$ARGS --only $INPUT_ONLY"; fi
           if [ "$INPUT_WEB_SEARCH" = "true" ]; then ARGS="$ARGS --web-search"; fi
+          if [ "$INPUT_DUMP_STUDY" = "true" ]; then ARGS="$ARGS --dump-dir output/study --stats-json output/stats.json"; fi
           python -m agent.main $ARGS
 
       - name: Upload digest
