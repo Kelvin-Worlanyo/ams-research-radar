@@ -1,0 +1,40 @@
+name: Paper study (re-score a fixed candidate set)
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Model id for triage"
+        default: "claude-haiku-4-5"
+      repeats:
+        description: "How many times to re-score the same items"
+        default: "3"
+      candidates:
+        description: "Candidate file in the repo"
+        default: "paper/runs/study/candidates.jsonl"
+
+permissions:
+  contents: read
+
+jobs:
+  rescore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt
+      - name: Re-score
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          python -m paper.analysis.rescore \
+            --candidates "${{ inputs.candidates }}" \
+            --model "${{ inputs.model }}" \
+            --repeats "${{ inputs.repeats }}" \
+            --out study_out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rescore-${{ inputs.model }}-${{ github.run_id }}
+          path: study_out/
