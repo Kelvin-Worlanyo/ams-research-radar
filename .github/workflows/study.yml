@@ -3,6 +3,9 @@ name: Paper study (re-score a fixed candidate set)
 on:
   workflow_dispatch:
     inputs:
+      task:
+        description: "rescore | injection"
+        default: "rescore"
       model:
         description: "Model id for triage"
         default: "claude-haiku-4-5"
@@ -25,16 +28,25 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12", cache: pip}
       - run: pip install -r requirements.txt
-      - name: Re-score
+      - name: Run study task
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TASK: ${{ inputs.task }}
+          MODEL: ${{ inputs.model }}
+          REPEATS: ${{ inputs.repeats }}
+          CANDIDATES: ${{ inputs.candidates }}
         run: |
-          python -m paper.analysis.rescore \
-            --candidates "${{ inputs.candidates }}" \
-            --model "${{ inputs.model }}" \
-            --repeats "${{ inputs.repeats }}" \
-            --out study_out
+          if [ "$TASK" = "injection" ]; then
+            python -m paper.analysis.injection \
+              --candidates "$CANDIDATES" \
+              --verdicts "$(dirname "$CANDIDATES")/verdicts.jsonl" \
+              --model "$MODEL" --out study_out
+          else
+            python -m paper.analysis.rescore \
+              --candidates "$CANDIDATES" --model "$MODEL" \
+              --repeats "$REPEATS" --out study_out
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: rescore-${{ inputs.model }}-${{ github.run_id }}
+          name: ${{ inputs.task }}-${{ inputs.model }}-${{ github.run_id }}
           path: study_out/
