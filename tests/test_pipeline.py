@@ -218,3 +218,17 @@ def test_unknown_profile_falls_back_to_default():
     from agent import delivery
     groups = delivery.route([_scored("adc", "AMS Design", "Data converters", 4)], DELIVERY_CFG, "a@x.com:nope")
     assert groups[0]["profile"].name == "default" and groups[0]["recipients"] == ["a@x.com"]
+
+
+def test_ieee_api_parse():
+    from agent.collectors import ieee_api
+    data = {"articles": [{"title": "A 12-bit SAR ADC", "doi": "10.1109/JSSC.2026.9",
+                          "html_url": "https://ieeexplore.ieee.org/document/99",
+                          "publication_title": "IEEE Journal of Solid-State Circuits",
+                          "publication_date": "October 2026", "abstract": "We present...",
+                          "authors": {"authors": [{"full_name": "A. One"}, {"full_name": "B. Two"}]}},
+                         {"title": "", "doi": "x"}]}
+    items = ieee_api.parse(data, "JSSC")
+    assert len(items) == 1
+    assert items[0].doi == "10.1109/JSSC.2026.9" and items[0].authors == ["A. One", "B. Two"]
+    assert items[0].source == "IEEE Journal of Solid-State Circuits"

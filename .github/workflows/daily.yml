@@ -61,6 +61,7 @@ jobs:
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_APP_PASSWORD: ${{ secrets.SMTP_APP_PASSWORD }}
           EMAIL_RECIPIENTS: ${{ secrets.EMAIL_RECIPIENTS }}
+          IEEE_API_KEY: ${{ secrets.IEEE_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_SINCE: ${{ inputs.since }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}

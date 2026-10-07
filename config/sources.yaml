@@ -83,6 +83,26 @@ arxiv:
     abs:"analog integrated circuit" OR abs:"data converter" OR abs:"phase-locked loop" OR
     abs:"low-dropout regulator" OR abs:"operational amplifier"
 
+# IEEE Xplore Metadata API (needs the IEEE_API_KEY secret). Per-venue, date-filtered
+# queries: ~86 records for a week across these venues, vs ~360 feed entries re-read daily.
+# Also surfaces Early Access papers, which the issue feeds cannot.
+ieee_api:
+  prefilter: false
+  lookback_days: 7
+  max_records: 200
+  delay_seconds: 1
+  venues:
+    - "IEEE Journal of Solid-State Circuits"
+    - "IEEE Transactions on Circuits and Systems I: Regular Papers"
+    - "IEEE Transactions on Very Large Scale Integration (VLSI) Systems"
+    - "IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems"
+    - "IEEE Transactions on Microwave Theory and Techniques"
+    - "IEEE Open Journal of Circuits and Systems"
+    - "IEEE Open Journal of the Solid-State Circuits Society"
+    - "IEEE Journal on Emerging and Selected Topics in Circuits and Systems"
+    - "IEEE Solid-State Circuits Letters"
+
+# Fallback when no IEEE API key is configured.
 ieee_toc:
   # IEEE Xplore "new table of contents" RSS feeds (punumber: name).
   # Issues bundle papers published online weeks earlier, hence the longer window.

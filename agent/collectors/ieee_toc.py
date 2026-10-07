@@ -1,6 +1,7 @@
 """IEEE Xplore 'new table of contents' RSS feeds for key journals."""
 from __future__ import annotations
 
+import os
 import re
 import time
 from datetime import timedelta
@@ -41,6 +42,8 @@ def parse(content: bytes, journal: str) -> list[Item]:
 
 
 def collect(cfg: dict, ctx: Context) -> list[Item]:
+    if os.environ.get("IEEE_API_KEY") and not cfg.get("always", False):
+        return []   # the metadata API covers these venues better; feeds remain the fallback
     # TOC feeds list a whole issue; papers first appeared online weeks earlier.
     since = ctx.now - timedelta(days=cfg.get("lookback_days", 45))
     items: list[Item] = []

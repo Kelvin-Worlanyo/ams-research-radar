@@ -19,7 +19,8 @@ import yaml
 
 from . import cursors as cursors_mod
 from . import dedup, delivery, emailer, llm, render, usage
-from .collectors import Context, arxiv, github, hackernews, ieee_toc, openalex, reddit, rss, utcnow, web_search
+from .collectors import (Context, arxiv, github, hackernews, ieee_api, ieee_toc, openalex, reddit, rss,
+                         utcnow, web_search)
 from .util import compile_keywords, http_client, matches_keywords
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,6 +28,7 @@ log = logging.getLogger("radar")
 
 COLLECTORS = {
     "arxiv": arxiv.collect,
+    "ieee_api": ieee_api.collect,
     "ieee_toc": ieee_toc.collect,
     "openalex": openalex.collect,
     "rss": rss.collect,
