@@ -12,10 +12,10 @@ def parse_recipients(raw: str) -> list[str]:
     return [r.strip() for r in raw.replace(";", ",").replace("\n", ",").split(",") if r.strip()]
 
 
-def send(subject: str, html: str, text: str) -> int:
+def send(subject: str, html: str, text: str, recipients: list[str] | None = None) -> int:
     user = os.environ["SMTP_USER"]
     password = os.environ["SMTP_APP_PASSWORD"]
-    recipients = parse_recipients(os.environ["EMAIL_RECIPIENTS"])
+    recipients = recipients if recipients is not None else parse_recipients(os.environ["EMAIL_RECIPIENTS"])
     if not recipients:
         raise ValueError("EMAIL_RECIPIENTS is empty")
     host = os.environ.get("SMTP_HOST", "smtp.gmail.com")

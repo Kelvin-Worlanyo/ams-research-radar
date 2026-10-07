@@ -182,3 +182,39 @@ def test_usage_summary_estimates_cost():
                                                    cache_creation_input_tokens=0, server_tool_use=SimpleNamespace(web_search_requests=10)))
     line, cost = usage.summary()
     assert abs(cost - (2.0 + 1.0 + 0.10)) < 1e-6 and "10 searches" in line
+
+
+def _scored(title, category, subtopic, score, kind="paper"):
+    return Item(title=title, url=f"https://e/{title}", source="s", kind=kind,
+                category=category, subtopic=subtopic, score=score, relevant=True, tldr="x")
+
+
+DELIVERY_CFG = {"delivery": {
+    "default": {"min_score": 3, "min_score_by_kind": {"code": 4}, "exploration": True, "exploration_min_score": 5, "exploration_max_items": 3},
+    "profiles": {"converters": {"label": "Data converters", "subtopics": ["Data converters"]},
+                 "tools": {"categories": ["Tools & Code"]}}}}
+
+
+def test_delivery_routes_by_profile_and_threshold():
+    from agent import delivery
+    items = [
+        _scored("adc", "AMS Design", "Data converters", 4),
+        _scored("pll", "AMS Design", "PLL & clocking", 5),
+        _scored("weak", "AMS Design", "Data converters", 2),
+        _scored("repo", "Tools & Code", "Simulators & design flows", 3, kind="code"),
+    ]
+    groups = {g["profile"].name: g for g in delivery.route(
+        items, DELIVERY_CFG, "a@x.com, b@x.com:converters, c@x.com:tools")}
+    assert [i.title for i in groups["default"]["items"]] == ["adc", "pll"]      # score 2 dropped, code needs 4
+    conv = groups["converters"]
+    assert [i.title for i in conv["items"]] == ["adc"]
+    assert [i.title for i in conv["exploration"]] == ["pll"]                    # off-topic but scored 5
+    tools = groups["tools"]
+    assert tools["items"] == []                                                 # code item scored 3 < 4
+    assert [i.title for i in tools["exploration"]] == ["pll"]                   # only score-5 crosses over
+
+
+def test_unknown_profile_falls_back_to_default():
+    from agent import delivery
+    groups = delivery.route([_scored("adc", "AMS Design", "Data converters", 4)], DELIVERY_CFG, "a@x.com:nope")
+    assert groups[0]["profile"].name == "default" and groups[0]["recipients"] == ["a@x.com"]

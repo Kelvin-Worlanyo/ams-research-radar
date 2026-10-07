@@ -55,14 +55,19 @@ def group_items(items: list[Item], llm: bool, min_for_subheadings: int = 5) -> l
 
 
 def render(items: list[Item], *, low: list[Item], now: datetime, scanned: int, sources_ok: int,
-           warnings: list[str], llm: bool, subject: str) -> tuple[str, str, str]:
+           warnings: list[str], llm: bool, subject: str, exploration: list[Item] | None = None,
+           profile_label: str = "") -> tuple[str, str, str]:
     groups = group_items(items, llm)
+    if exploration:
+        groups.append({"name": "Outside your topics, but notable", "count": len(exploration),
+                       "subgroups": [{"name": "", "items": sorted(exploration, key=_sort_key)}]})
     ctx = dict(
         subject=subject,
         date_label=now.strftime("%A, %B %d, %Y"),
         total=len(items),
         counts=[(g["name"], g["count"]) for g in groups] if len(groups) > 1 else [],
         groups=groups,
+        profile_label=profile_label,
         low=sorted(low, key=_sort_key),
         archived=len(low),
         scanned=scanned,

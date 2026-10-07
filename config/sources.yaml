@@ -193,6 +193,34 @@ models:
   summary: claude-sonnet-5
   web_search: claude-sonnet-5
 
+# Delivery routing. Recipients are listed in the EMAIL_RECIPIENTS secret as
+# "address" (default profile) or "address:profile_name".
+delivery:
+  default:
+    min_score: 3
+    min_score_by_kind: {code: 4, discussion: 4}
+    exploration: true          # carry a few notable items from outside a profile's topics
+    exploration_min_score: 5
+    exploration_max_items: 3
+  profiles:
+    converters:
+      label: "Data converters & sampling"
+      subtopics: ["Data converters", "References & oscillators"]
+    ai_for_ams:
+      label: "AI/ML for AMS design"
+      categories: ["AI/ML for AMS", "Tools & Code"]
+    power:
+      label: "Power management & references"
+      subtopics: ["Power management", "References & oscillators"]
+    rf:
+      label: "RF, mmWave & wireline"
+      subtopics: ["RF & mmWave", "Wireline & SerDes"]
+    tools:
+      label: "Open-source tools & flows"
+      categories: ["Tools & Code"]
+      min_score: 3
+      min_score_by_kind: {code: 3}
+
 email:
   subject_prefix: "AMS Research Radar"
   send_when_empty: true

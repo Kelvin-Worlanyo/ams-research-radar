@@ -18,7 +18,7 @@ from pathlib import Path
 import yaml
 
 from . import cursors as cursors_mod
-from . import dedup, emailer, llm, render, usage
+from . import dedup, delivery, emailer, llm, render, usage
 from .collectors import Context, arxiv, github, hackernews, ieee_toc, openalex, reddit, rss, utcnow, web_search
 from .util import compile_keywords, http_client, matches_keywords
 
@@ -187,16 +187,30 @@ def main(argv: list[str] | None = None) -> int:
                                       "score": i.score, "reason": i.reason, "tldr": i.tldr}) + "\n")
         log.info("dumped verdicts to %s", dump / "verdicts.jsonl")
 
-    # 4. Render ------------------------------------------------------------------
+    # 4. Route and render ----------------------------------------------------------
     email_cfg = cfg.get("email", {})
-    subject = f"{email_cfg.get('subject_prefix', 'AMS Research Radar')} — {now:%b %d}: {len(selected)} new item{'s' if len(selected) != 1 else ''}"
-    html, md, text = render.render(selected, low=low, now=now, scanned=len(candidates), sources_ok=sources_ok,
-                                   warnings=ctx.warnings, llm=use_llm, subject=subject)
+    prefix = email_cfg.get("subject_prefix", "AMS Research Radar")
+    groups = delivery.route(selected, cfg) if use_llm else [
+        {"profile": delivery.Profile(name="default"), "recipients": [], "items": selected, "exploration": []}]
 
     out_dir = ROOT / "output"
     out_dir.mkdir(exist_ok=True)
-    (out_dir / "digest.html").write_text(html)
-    (out_dir / "digest.md").write_text(md)
+    renders = []
+    for g in groups:
+        p_ = g["profile"]
+        n = len(g["items"]) + len(g["exploration"])
+        subject = f"{prefix} — {now:%b %d}: {n} new item{'s' if n != 1 else ''}"
+        html, md, text = render.render(g["items"], low=low, now=now, scanned=len(candidates),
+                                       sources_ok=sources_ok, warnings=ctx.warnings, llm=use_llm,
+                                       subject=subject, exploration=g["exploration"],
+                                       profile_label=p_.label if p_.name != "default" else "")
+        renders.append({**g, "subject": subject, "html": html, "md": md, "text": text})
+        suffix = "" if p_.name == "default" else f".{p_.name}"
+        (out_dir / f"digest{suffix}.html").write_text(html)
+        (out_dir / f"digest{suffix}.md").write_text(md)
+        log.info("profile %-12s recipients=%d items=%d (+%d exploration)",
+                 p_.name, len(g["recipients"]), len(g["items"]), len(g["exploration"]))
+    html, md, text = renders[0]["html"], renders[0]["md"], renders[0]["text"]
     log.info("wrote %s", out_dir / "digest.html")
     usage_line, usage_cost = usage.summary()
     log.info("Claude usage: %s | estimated total $%.2f", usage_line, usage_cost)
@@ -208,9 +222,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     # 5. Deliver + persist ---------------------------------------------------------
-    if not args.no_email and (selected or email_cfg.get("send_when_empty", True)):
-        n = emailer.send(subject, html, text)
-        log.info("emailed %d recipient(s)", n)
+    if not args.no_email:
+        sent = 0
+        for r in renders:
+            if not r["recipients"]:
+                continue
+            if not (r["items"] or r["exploration"]) and not email_cfg.get("send_when_empty", True):
+                continue
+            sent += emailer.send(r["subject"], r["html"], r["text"], recipients=r["recipients"])
+            log.info("emailed %d recipient(s) on profile %s", len(r["recipients"]), r["profile"].name)
+        log.info("emailed %d recipient(s) in total", sent)
 
     archive = ROOT / "archive" / f"{now:%Y-%m-%d}.md"
     archive.parent.mkdir(exist_ok=True)

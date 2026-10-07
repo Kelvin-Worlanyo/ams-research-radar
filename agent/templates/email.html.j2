@@ -6,6 +6,7 @@
   <tr><td style="background:#16324f;padding:22px 28px;color:#ffffff;">
     <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.75;">{{ date_label }}</div>
     <div style="font-size:22px;font-weight:700;margin-top:4px;">AMS Research Radar</div>
+    {% if profile_label %}<div style="font-size:13px;margin-top:3px;color:#f2a33a;">{{ profile_label }}</div>{% endif %}
     <div style="font-size:14px;margin-top:6px;opacity:.9;">
       {{ total }} new item{{ "" if total == 1 else "s" }}{% if counts %} &middot; {% for name, n in counts %}{{ n }} {{ name }}{% if not loop.last %} &middot; {% endif %}{% endfor %}{% endif %}
     </div>
