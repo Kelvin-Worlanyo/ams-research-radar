@@ -17,6 +17,7 @@ from pathlib import Path
 
 import yaml
 
+from . import alert as alert_mod
 from . import cursors as cursors_mod
 from . import dedup, delivery, emailer, llm, render, usage
 from .collectors import (Context, arxiv, github, hackernews, ieee_api, ieee_toc, openalex, reddit, rss,
@@ -82,6 +83,9 @@ def main(argv: list[str] | None = None) -> int:
         if not os.environ.get("ANTHROPIC_API_KEY") and not os.environ.get("ANTHROPIC_AUTH_TOKEN"):
             if os.environ.get("GITHUB_ACTIONS"):
                 log.error("ANTHROPIC_API_KEY secret is missing or empty - refusing to send an unfiltered digest")
+                alert_mod.alert("Run aborted: no API key",
+                                "The ANTHROPIC_API_KEY secret is missing or empty, so no digest was sent.\n"
+                                "Set it with: gh secret set ANTHROPIC_API_KEY")
                 return 1
             log.warning("No ANTHROPIC_API_KEY set - running without Claude (keyword filter only)")
             use_llm = False
@@ -170,6 +174,10 @@ def main(argv: list[str] | None = None) -> int:
             for w in ctx.warnings[-3:]:
                 log.error(w)
             log.error("Claude triage failed for every item - not sending a digest (check API key / credit balance)")
+            alert_mod.alert("Run aborted: triage failed",
+                            "Claude could not score any item, so no digest was sent today.\n\n"
+                            "Most recent errors:\n  " + "\n  ".join(ctx.warnings[-4:]) +
+                            "\n\nUsual causes: an invalid or revoked API key, or an exhausted credit balance.")
             return 1
         llm.summarize(client, selected, model=models.get("summary", "claude-sonnet-5"),
                       batch_size=rel.get("summary_batch_size", 15), warn=ctx.warn)

@@ -144,7 +144,6 @@ rss:
   eeNews Europe: {url: "https://www.eenewseurope.com/en/feed/", prefilter: true}
   Electronics Weekly: {url: "https://www.electronicsweekly.com/feed/", prefilter: true}
   Microwave Journal: {url: "https://www.microwavejournal.com/rss/articles", prefilter: true}
-  Tech Design Forums: {url: "https://www.techdesignforums.com/feed/", prefilter: true}
   IEEE SSCS: {url: "https://sscs.ieee.org/feed/", prefilter: false}
   Siemens EDA Blogs: {url: "https://blogs.sw.siemens.com/feed/", prefilter: true}
 

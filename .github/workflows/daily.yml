@@ -79,6 +79,18 @@ jobs:
           if [ "$INPUT_DUMP_STUDY" = "true" ]; then ARGS="$ARGS --dump-dir output/study --stats-json output/stats.json"; fi
           python -m agent.main $ARGS
 
+      - name: Alert on failure
+        if: ${{ failure() && inputs.dry_run != true }}
+        env:
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_APP_PASSWORD: ${{ secrets.SMTP_APP_PASSWORD }}
+          EMAIL_RECIPIENTS: ${{ secrets.EMAIL_RECIPIENTS }}
+          ALERT_RECIPIENTS: ${{ secrets.ALERT_RECIPIENTS }}
+        run: |
+          python -m agent.alert "Daily run failed" \
+            "The scheduled run failed before delivering a digest.
+          Run log: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
       - name: Upload digest
         if: always()
         uses: actions/upload-artifact@v4
