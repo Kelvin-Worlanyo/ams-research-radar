@@ -119,6 +119,11 @@ def collect(cfg: dict, ctx: Context) -> list[Item]:
     if weekdays and not ctx.force_web_search and ctx.now.strftime("%a") not in weekdays:
         return []  # not a web-search day
 
+    model = ctx.models.get("web_search", "claude-sonnet-5")
+    from ..llm import provider_of
+    if provider_of(model) != "anthropic":
+        ctx.warn(f"Web search: skipped ({model} has no server-side search tool)")
+        return []
     client: anthropic.Anthropic = ctx.anthropic  # type: ignore[assignment]
     prompt = PROMPT.format(
         today=ctx.now.date().isoformat(),
@@ -137,7 +142,7 @@ def collect(cfg: dict, ctx: Context) -> list[Item]:
         if tool_type == WEB_SEARCH_TOOL["type"] and cfg.get("pages"):
             tools.append({**WEB_FETCH_TOOL, "max_uses": cfg.get("max_fetches", 8),
                           "max_content_tokens": cfg.get("max_content_tokens", 25000)})
-        text, errors, searches, stop = _run_search(client, ctx.models.get("web_search", "claude-sonnet-5"), prompt, tools)
+        text, errors, searches, stop = _run_search(client, model, prompt, tools)
         log_lines.append(f"[{tool_type}] stop_reason={stop} searches={searches} errors={errors}")
         if searches > 0 and len(errors) < searches:
             break

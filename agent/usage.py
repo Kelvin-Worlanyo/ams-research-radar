@@ -6,6 +6,8 @@ from collections import defaultdict
 # $ per million tokens: (input, output)
 PRICES = {
     "claude-haiku-4-5": (1.00, 5.00),
+    "deepseek-chat": (0.28, 0.42),        # published list price, cache-miss input
+    "deepseek-reasoner": (0.56, 1.68),
     "claude-sonnet-5": (2.00, 10.00),
     "claude-opus-5": (5.00, 25.00),
 }
@@ -18,9 +20,13 @@ def record(model: str, usage) -> None:
     if usage is None:
         return
     t = _totals[model]
-    t["input"] += (getattr(usage, "input_tokens", 0) or 0) + (getattr(usage, "cache_creation_input_tokens", 0) or 0)
+    # Anthropic: input_tokens/output_tokens; OpenAI-compatible: prompt_tokens/completion_tokens
+    t["input"] += ((getattr(usage, "input_tokens", 0) or 0)
+                   + (getattr(usage, "cache_creation_input_tokens", 0) or 0)
+                   + (getattr(usage, "prompt_tokens", 0) or 0))
     t["cache_read"] += getattr(usage, "cache_read_input_tokens", 0) or 0
-    t["output"] += getattr(usage, "output_tokens", 0) or 0
+    t["output"] += ((getattr(usage, "output_tokens", 0) or 0)
+                    + (getattr(usage, "completion_tokens", 0) or 0))
     stu = getattr(usage, "server_tool_use", None)
     t["web_search_requests"] += (getattr(stu, "web_search_requests", 0) or 0) if stu else 0
     t["calls"] += 1

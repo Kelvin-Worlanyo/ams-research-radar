@@ -1,8 +1,10 @@
 """Claude calls: triage (relevance classification) and summaries, using structured JSON outputs."""
 from __future__ import annotations
 
+import functools
 import json
 import logging
+import os
 from typing import Literal
 
 import anthropic
@@ -97,8 +99,48 @@ def _format_items(batch: list[tuple[int, Item]], abstract_limit: int) -> str:
     return "\n".join(lines)
 
 
+OPENAI_COMPATIBLE = {"deepseek": "https://api.deepseek.com", "moonshot": "https://api.moonshot.cn/v1"}
+
+
+def provider_of(model: str) -> str:
+    """'deepseek-chat' -> 'deepseek'; anything else is served by the Anthropic API."""
+    prefix = model.split("-", 1)[0].lower()
+    return prefix if prefix in OPENAI_COMPATIBLE else "anthropic"
+
+
+@functools.lru_cache(maxsize=4)
+def _openai_client(provider: str):
+    from openai import OpenAI
+    key = os.environ.get(f"{provider.upper()}_API_KEY")
+    if not key:
+        raise RuntimeError(f"{provider.upper()}_API_KEY is not set")
+    return OpenAI(api_key=key, base_url=OPENAI_COMPATIBLE[provider])
+
+
+def _openai_json_call(*, model: str, system: str, content: str, result_model: type[BaseModel],
+                      max_tokens: int) -> BaseModel:
+    """OpenAI-compatible providers take a JSON-mode flag; the schema goes in the prompt."""
+    client = _openai_client(provider_of(model))
+    schema = json.dumps(_strict_schema(result_model))
+    resp = client.chat.completions.create(
+        model=model,
+        max_tokens=max_tokens,
+        response_format={"type": "json_object"},
+        messages=[{"role": "system", "content": f"{system}\n\nReply with JSON matching this schema:\n{schema}"},
+                  {"role": "user", "content": content}],
+    )
+    usage.record(model, resp.usage)
+    choice = resp.choices[0]
+    if choice.finish_reason == "length":
+        raise RuntimeError("output truncated (max_tokens)")
+    return result_model.model_validate(json.loads(choice.message.content))
+
+
 def _json_call(client: anthropic.Anthropic, *, model: str, system: str, content: str,
                result_model: type[BaseModel], effort: str | None, max_tokens: int) -> BaseModel:
+    if provider_of(model) != "anthropic":
+        return _openai_json_call(model=model, system=system, content=content,
+                                 result_model=result_model, max_tokens=max_tokens)
     output_config: dict = {"format": {"type": "json_schema", "schema": _strict_schema(result_model)}}
     if effort:
         output_config["effort"] = effort
@@ -118,8 +160,25 @@ def _json_call(client: anthropic.Anthropic, *, model: str, system: str, content:
     return result_model.model_validate(json.loads(text))
 
 
+def _error_types():
+    auth = [anthropic.AuthenticationError, anthropic.PermissionDeniedError]
+    retry = [anthropic.APIStatusError, anthropic.APIConnectionError, RuntimeError,
+             ValidationError, json.JSONDecodeError, StopIteration]
+    try:    # the OpenAI SDK is only needed for OpenAI-compatible providers
+        import openai
+        auth += [openai.AuthenticationError, openai.PermissionDeniedError]
+        retry += [openai.APIStatusError, openai.APIConnectionError]
+    except ImportError:
+        pass
+    return tuple(auth), tuple(retry)
+
+
+_AUTH_ERRORS, _RETRYABLE = _error_types()
+
+
 def _is_billing_error(exc: Exception) -> bool:
-    return isinstance(exc, anthropic.BadRequestError) and "credit balance" in str(exc).lower()
+    text = str(exc).lower()
+    return any(k in text for k in ("credit balance", "insufficient balance", "quota"))
 
 
 def _batches(items: list[Item], size: int):
@@ -146,11 +205,10 @@ def triage(client: anthropic.Anthropic, items: list[Item], *, model: str, batch_
                     item.score = max(1, min(5, v.score))
                     item.reason = v.reason
                 break
-            except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
+            except _AUTH_ERRORS as exc:
                 warn(f"Triage stopped: {exc}")
                 return
-            except (anthropic.APIStatusError, anthropic.APIConnectionError, RuntimeError,
-                    ValidationError, json.JSONDecodeError, StopIteration) as exc:
+            except _RETRYABLE as exc:
                 if _is_billing_error(exc):
                     warn(f"Triage stopped: {exc}")
                     return
@@ -166,8 +224,7 @@ def summarize(client: anthropic.Anthropic, items: list[Item], *, model: str, bat
             result = _json_call(client, model=model, system=SUMMARY_SYSTEM, content=content,
                                 result_model=SummaryResult, effort="low", max_tokens=8000)
             by_id = {s.id: s.tldr for s in result.summaries}
-        except (anthropic.APIStatusError, anthropic.APIConnectionError, RuntimeError,
-                ValidationError, json.JSONDecodeError, StopIteration) as exc:
+        except _RETRYABLE as exc:
             warn(f"Summary batch {batch[0][0]}-{batch[-1][0]} failed: {exc}")
             by_id = {}
         for idx, item in batch:

@@ -31,6 +31,7 @@ jobs:
       - name: Run study task
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           TASK: ${{ inputs.task }}
           MODEL: ${{ inputs.model }}
           REPEATS: ${{ inputs.repeats }}

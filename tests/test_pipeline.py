@@ -232,3 +232,19 @@ def test_ieee_api_parse():
     assert len(items) == 1
     assert items[0].doi == "10.1109/JSSC.2026.9" and items[0].authors == ["A. One", "B. Two"]
     assert items[0].source == "IEEE Journal of Solid-State Circuits"
+
+
+def test_provider_detection():
+    assert llm.provider_of("claude-haiku-4-5") == "anthropic"
+    assert llm.provider_of("deepseek-chat") == "deepseek"
+    assert llm.provider_of("deepseek-reasoner") == "deepseek"
+
+
+def test_usage_handles_openai_style_usage():
+    from types import SimpleNamespace
+    from agent import usage
+    usage._totals.clear()
+    usage.record("deepseek-chat", SimpleNamespace(prompt_tokens=1_000_000, completion_tokens=200_000,
+                                                  server_tool_use=None))
+    line, cost = usage.summary()
+    assert abs(cost - (0.28 + 0.2 * 0.42)) < 1e-6, line

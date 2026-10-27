@@ -207,6 +207,9 @@ relevance:
   summary_batch_size: 15
   max_candidates: 400    # safety cap on LLM triage per run
 
+# Switching a stage to another provider is a model-id change plus that provider's API key
+# secret. deepseek-* uses DEEPSEEK_API_KEY; note that only Anthropic models can run the
+# weekly web search, which needs a server-side search tool.
 models:
   triage: claude-haiku-4-5
   summary: claude-sonnet-5
