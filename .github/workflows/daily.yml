@@ -29,6 +29,14 @@ on:
         description: "Include already-delivered items (for testing)"
         type: boolean
         default: false
+      recipients:
+        description: "Send only to these addresses (comma-separated). Blank = the EMAIL_RECIPIENTS secret."
+        required: false
+        default: ""
+      no_state:
+        description: "Send the email but leave state/archive untouched (preview without burning the items)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -60,7 +68,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_APP_PASSWORD: ${{ secrets.SMTP_APP_PASSWORD }}
-          EMAIL_RECIPIENTS: ${{ secrets.EMAIL_RECIPIENTS }}
+          EMAIL_RECIPIENTS: ${{ inputs.recipients != '' && inputs.recipients || secrets.EMAIL_RECIPIENTS }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           IEEE_API_KEY: ${{ secrets.IEEE_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -70,6 +78,7 @@ jobs:
           INPUT_ONLY: ${{ inputs.only }}
           INPUT_WEB_SEARCH: ${{ inputs.web_search }}
           INPUT_DUMP_STUDY: ${{ inputs.dump_study }}
+          INPUT_NO_STATE: ${{ inputs.no_state }}
         run: |
           ARGS=""
           if [ -n "$INPUT_SINCE" ]; then ARGS="$ARGS --since $INPUT_SINCE"; fi
@@ -78,6 +87,7 @@ jobs:
           if [ -n "$INPUT_ONLY" ]; then ARGS="$ARGS --only $INPUT_ONLY"; fi
           if [ "$INPUT_WEB_SEARCH" = "true" ]; then ARGS="$ARGS --web-search"; fi
           if [ "$INPUT_DUMP_STUDY" = "true" ]; then ARGS="$ARGS --dump-dir output/study --stats-json output/stats.json"; fi
+          if [ "$INPUT_NO_STATE" = "true" ]; then ARGS="$ARGS --no-state"; fi
           python -m agent.main $ARGS
 
       - name: Alert on failure

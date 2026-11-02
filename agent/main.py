@@ -54,6 +54,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--since", type=parse_duration, help="override lookback window, e.g. 48h or 7d")
     ap.add_argument("--dry-run", action="store_true", help="don't send email or update state")
     ap.add_argument("--no-email", action="store_true", help="update state/archive but don't send email")
+    ap.add_argument("--no-state", action="store_true",
+                    help="send email but leave state/archive untouched (preview without burning the items)")
     ap.add_argument("--no-llm", action="store_true", help="skip Claude (keyword filter only)")
     ap.add_argument("--only", help="comma-separated collectors to run, e.g. arxiv,rss")
     ap.add_argument("--no-cursors", action="store_true",
@@ -242,6 +244,10 @@ def main(argv: list[str] | None = None) -> int:
             sent += emailer.send(r["subject"], r["html"], r["text"], recipients=r["recipients"])
             log.info("emailed %d recipient(s) on profile %s", len(r["recipients"]), r["profile"].name)
         log.info("emailed %d recipient(s) in total", sent)
+
+    if args.no_state:
+        log.info("--no-state: state and archive unchanged; these items stay deliverable")
+        return 0
 
     archive = ROOT / "archive" / f"{now:%Y-%m-%d}.md"
     archive.parent.mkdir(exist_ok=True)
