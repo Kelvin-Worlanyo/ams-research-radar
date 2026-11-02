@@ -187,24 +187,19 @@ def _batches(items: list[Item], size: int):
 
 
 def triage(client: anthropic.Anthropic, items: list[Item], *, model: str, batch_size: int, warn) -> None:
-    """Sets relevant/category/subtopic/score/reason in place. Failed batches stay unclassified."""
+    """Sets relevant/category/subtopic/score/reason in place. Failed batches stay unclassified.
+
+    A call can also succeed yet skip items - it returns fewer verdicts than it was given,
+    or ids that match none of them. Those items are re-sent once on their own, and warned
+    about if they come back unscored again, so a silent gap never passes for a clean run.
+    """
     for batch in _batches(items, batch_size):
-        content = "Classify these items:\n\n" + _format_items(batch, 1200)
+        pending = batch
         for attempt in range(2):
             try:
-                result = _json_call(client, model=model, system=TRIAGE_SYSTEM, content=content,
+                result = _json_call(client, model=model, system=TRIAGE_SYSTEM,
+                                    content="Classify these items:\n\n" + _format_items(pending, 1200),
                                     result_model=TriageResult, effort=None, max_tokens=8000)
-                by_id = {v.id: v for v in result.verdicts}
-                for idx, item in batch:
-                    v = by_id.get(idx)
-                    if v is None:
-                        continue
-                    item.relevant = v.relevant
-                    item.category = v.category
-                    item.subtopic = v.subtopic.strip() or "General"
-                    item.score = max(1, min(5, v.score))
-                    item.reason = v.reason
-                break
             except _AUTH_ERRORS as exc:
                 warn(f"Triage stopped: {exc}")
                 return
@@ -213,7 +208,26 @@ def triage(client: anthropic.Anthropic, items: list[Item], *, model: str, batch_
                     warn(f"Triage stopped: {exc}")
                     return
                 if attempt == 1:
-                    warn(f"Triage batch {batch[0][0]}-{batch[-1][0]} failed: {exc}")
+                    warn(f"Triage batch {pending[0][0]}-{pending[-1][0]} failed: {exc}")
+                continue
+
+            by_id = {v.id: v for v in result.verdicts}
+            for idx, item in pending:
+                v = by_id.get(idx)
+                if v is None:
+                    continue
+                item.relevant = v.relevant
+                item.category = v.category
+                item.subtopic = v.subtopic.strip() or "General"
+                item.score = max(1, min(5, v.score))
+                item.reason = v.reason
+
+            pending = [(idx, item) for idx, item in pending if item.relevant is None]
+            if not pending:
+                break
+            if attempt == 1:
+                warn(f"Triage returned no verdict for {len(pending)} item(s) "
+                     f"(ids {pending[0][0]}-{pending[-1][0]}); they stay unscored for the next run")
 
 
 def summarize(client: anthropic.Anthropic, items: list[Item], *, model: str, batch_size: int, warn) -> None:

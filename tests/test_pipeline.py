@@ -162,6 +162,31 @@ def test_triage_bad_output_leaves_items_unclassified():
     assert items[0].relevant is None and len(warnings) == 1
 
 
+def _verdict(i, score=4):
+    return {"id": i, "relevant": True, "category": "AMS Design", "subtopic": "PLL & clocking",
+            "score": score, "reason": "r"}
+
+
+def test_triage_resends_items_a_successful_batch_skipped():
+    items = [Item(title=f"t{i}", url=f"https://e/{i}", source="s", kind="paper") for i in range(3)]
+    # First call answers only item 0; the retry carries the two it skipped.
+    client = FakeClient([{"verdicts": [_verdict(0)]},
+                         {"verdicts": [_verdict(1), _verdict(2)]}])
+    warnings = []
+    llm.triage(client, items, model="m", batch_size=10, warn=warnings.append)
+    assert all(i.relevant for i in items)
+    assert warnings == []
+
+
+def test_triage_warns_when_items_stay_unscored():
+    items = [Item(title=f"t{i}", url=f"https://e/{i}", source="s", kind="paper") for i in range(2)]
+    client = FakeClient([{"verdicts": [_verdict(0)]}, {"verdicts": []}])
+    warnings = []
+    llm.triage(client, items, model="m", batch_size=10, warn=warnings.append)
+    assert items[0].relevant and items[1].relevant is None
+    assert len(warnings) == 1 and "no verdict for 1 item" in warnings[0]
+
+
 def test_render_groups_by_category_and_subtopic():
     ams = [Item(title=f"PLL paper {n}", url=f"https://e/{n}", source="JSSC", kind="paper", category="AMS Design",
                 subtopic="PLL & clocking" if n % 2 else "Data converters", score=4, tldr="x") for n in range(6)]
