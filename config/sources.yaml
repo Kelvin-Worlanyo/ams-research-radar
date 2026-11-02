@@ -178,7 +178,7 @@ reddit:
     ECE: {prefilter: true}
 
 web_search:
-  enabled: true
+  enabled: false        # re-enable once a valid ANTHROPIC_API_KEY is in place
   weekdays: [Mon]         # web search is the costliest step, so it runs weekly (UTC day)
   lookback_days: 8        # covers the week since the last run; dedup prevents repeats
   max_uses: 6             # web searches per run
@@ -211,9 +211,12 @@ relevance:
 # secret. deepseek-* uses DEEPSEEK_API_KEY; note that only Anthropic models can run the
 # weekly web search, which needs a server-side search tool.
 models:
-  triage: claude-haiku-4-5
-  summary: claude-sonnet-5
-  web_search: claude-sonnet-5
+  # Switched 2026-11-02. On a fixed 161-item set deepseek-chat agreed with claude-haiku-4-5
+  # on 93% of send decisions (Sonnet: 90%) at 1/7 the cost and 1/2.5 the latency, with
+  # slightly better run-to-run stability. See paper/runs/study/rescore.
+  triage: deepseek-chat
+  summary: deepseek-chat
+  web_search: claude-sonnet-5     # Anthropic-only: needs a server-side search tool
 
 # Delivery routing. Recipients are listed in the EMAIL_RECIPIENTS secret as
 # "address" (default profile) or "address:profile_name".
