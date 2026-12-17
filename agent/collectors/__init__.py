@@ -1,10 +1,13 @@
 """Source collectors. Each exposes `collect(cfg, ctx) -> list[Item]` and may call ctx.warn()."""
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 import httpx
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -29,7 +32,13 @@ class Context:
         return self.now - timedelta(days=max(self.paper_lookback_days, self.lookback_hours / 24))
 
     def warn(self, msg: str) -> None:
+        """Record a warning for the digest footer and log it where it happened.
+
+        Logging on the spot matters for the stages that run after collection: a
+        triage warning added later would otherwise never reach the run log.
+        """
         self.warnings.append(msg)
+        log.warning(msg)
 
     def count(self, source: str, examined: int = 0, kept: int = 0) -> None:
         """Instrumentation for the retrieval-cost study: items seen vs items kept."""

@@ -121,9 +121,6 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:  # noqa: BLE001 - a broken collector must not kill the run
             log.exception("collector %s failed", name)
             ctx.warn(f"{name}: {type(exc).__name__}: {exc}")
-    for w in ctx.warnings:
-        log.warning(w)
-
     # 2. Dedup + prefilter ---------------------------------------------------
     store = dedup.SeenStore(ROOT / "state" / "seen.json")
     unique = dedup.dedup_run(candidates)
