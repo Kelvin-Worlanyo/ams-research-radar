@@ -213,7 +213,7 @@ relevance:
 models:
   # Switched 2026-11-02. On a fixed 161-item set deepseek-chat agreed with claude-haiku-4-5
   # on 93% of send decisions (Sonnet: 90%) at 1/7 the cost and 1/2.5 the latency, with
-  # slightly better run-to-run stability. See paper/runs/study/rescore.
+  # slightly better run-to-run stability, measured on a fixed 161-item set.
   triage: deepseek-chat
   summary: deepseek-chat
   web_search: claude-sonnet-5     # Anthropic-only: needs a server-side search tool

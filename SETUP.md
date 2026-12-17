@@ -140,6 +140,7 @@ of everything delivered, kept for a year) and `archive/YYYY-MM-DD.md`.
 
 ## Getting help
 
-Open an issue on your own copy and tag whoever gave you the repository, or read
-[`paper/paper.tex`](paper/paper.tex) — it documents the design decisions, the
-retrieval-cost measurements, and the model comparison behind the defaults.
+Open an issue on your own copy and tag whoever gave you the repository. The design
+decisions behind the defaults — the retrieval-cost measurements, the model comparison
+and the triage evaluation — are written up in a paper that is still in draft; ask for
+a copy if you want the reasoning rather than the result.

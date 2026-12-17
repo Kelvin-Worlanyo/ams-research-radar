@@ -22,7 +22,7 @@ collect → dedup (state/seen.json) → keyword prefilter → LLM triage → LLM
 
 Only two of the six stages call a model. Triage and summaries run on `deepseek-chat`
 (switched 2026-11-02: it agreed with Claude Haiku 4.5 on 93% of send decisions at a
-seventh of the cost — see `paper/runs/study/rescore`). A run costs about **$0.02**.
+seventh of the cost, measured on a fixed 161-item set). A run costs about **$0.02**.
 
 The whole setup lives in [`config/sources.yaml`](config/sources.yaml): sources, keywords,
 score thresholds, models and per-recipient delivery profiles.
@@ -68,4 +68,7 @@ it commits `state/seen.json` and `archive/YYYY-MM-DD.md`.
 ## Documentation
 
 - [SETUP.md](SETUP.md) — running your own copy, and retargeting it to another field
-- [`paper/paper.tex`](paper/paper.tex) — the method, the retrieval-cost measurements and the model comparison behind the defaults
+
+The design decisions behind the defaults — the retrieval-cost measurements, the
+model comparison and the triage evaluation — are written up in a paper that is
+still in draft. Ask for a copy if you want the reasoning rather than the result.
